@@ -61,7 +61,7 @@ describe("UI - screen text", () => {
     expect(game.scene.ui.getScreenText()).toEqual({ message: "Pikachu used Tackle!" });
   });
 
-  it("falls back to the visible text in reading order, pointing the cursor at the text nearest the cursor", async () => {
+  it("falls back to the visible text in reading order, with the cursor on the text of what the cursor image points at", async () => {
     // Rewards the wave 1 shop never sells, so each name appears once
     game.override.startingLevel(100).itemRewards([{ name: "RARE_CANDY" }, { name: "LURE" }, { name: "LEFTOVERS" }]);
     await game.classicMode.startBattle(SpeciesId.PIKACHU);
@@ -76,5 +76,9 @@ describe("UI - screen text", () => {
     expect(rewards).not.toContain(-1);
     expect(rewards).toEqual([...rewards].sort((a, b) => a - b));
     expect(options[cursor]).toBe("Rare Candy");
+
+    game.scene.ui.processInput(Button.RIGHT);
+    const moved = game.scene.ui.getScreenText();
+    expect(moved?.options?.[moved.cursor ?? -1]).toBe("Lure");
   });
 });

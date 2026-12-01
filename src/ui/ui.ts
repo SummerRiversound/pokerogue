@@ -289,45 +289,60 @@ export class UI extends Phaser.GameObjects.Container {
 
   /**
    * Describe a screen that has no description of its own: every visible text outside the message box,
-   * in reading order, with the cursor on the text nearest the cursor image.
+   * in reading order, with the cursor on the text of whatever the cursor image points at.
    */
   private getVisibleText(): ScreenText {
     const messageHandler = this.getMessageHandler();
     const skipped = new Set<unknown>([messageHandler.message, messageHandler.nameBoxContainer]);
-    const texts: { text: string; x: number; y: number }[] = [];
-    let cursorAt: { x: number; y: number } | undefined;
+    type Point = { x: number; y: number };
+    type Found = { text: string; x: number; y: number; target?: Point };
+    const texts: Found[] = [];
+    let cursor: (Point & { parent: unknown }) | undefined;
+    const addText = (raw: string, x: number, y: number, target?: Point): void => {
+      const text = stripScreenTextFormatting(raw);
+      if (text) {
+        texts.push({ text, x, y, target });
+      }
+    };
 
-    // Typed loosely: this walks both real Phaser objects and the lighter stand-ins used in tests
-    const visit = (obj: any, parentX: number, parentY: number): void => {
+    // Typed loosely: this walks both real Phaser objects and the lighter stand-ins used in tests.
+    // `target` is the position of the object under the cursor's own parent that this text belongs to,
+    // since a cursor image sits beside what it points at (an icon, a row), not always beside its text.
+    const visit = (obj: any, parent: unknown, parentX: number, parentY: number, target?: Point): void => {
       if (!isShown(obj) || skipped.has(obj)) {
         return;
       }
       const x = parentX + (obj.x ?? 0);
       const y = parentY + (obj.y ?? 0);
+      const ownTarget = parent === cursor?.parent ? { x, y } : target;
       if (typeof obj.text === "string") {
-        const text = stripScreenTextFormatting(obj.text);
-        texts.push(...(text ? [{ text, x, y }] : []));
+        addText(obj.text, x, y, ownTarget);
         return;
       }
-      if (isCursorImage(obj)) {
-        cursorAt = { x, y };
-      }
+      cursor ??= isCursorImage(obj) ? { x, y, parent } : undefined;
       for (const child of obj.list ?? []) {
-        visit(child, x, y);
+        visit(child, obj, x, y, ownTarget);
       }
     };
+    // The first walk finds the cursor; the second ties each text to what the cursor could point at
     for (const child of this.list) {
-      visit(child, 0, 0);
+      visit(child, this, 0, 0);
+    }
+    if (cursor) {
+      texts.length = 0;
+      for (const child of this.list) {
+        visit(child, this, 0, 0);
+      }
     }
 
     // Texts within a few pixels of each other vertically share a row
     texts.sort((a, b) => Math.round(a.y / 4) - Math.round(b.y / 4) || a.x - b.x);
     const options = texts.map(({ text }) => text);
-    if (!cursorAt || texts.length === 0) {
+    if (!cursor || texts.length === 0) {
       return { options };
     }
-    const { x, y } = cursorAt;
-    const distances = texts.map(text => Math.hypot(text.x - x, text.y - y));
+    const from = cursor;
+    const distances = texts.map(({ target, x, y }) => Math.hypot((target?.x ?? x) - from.x, (target?.y ?? y) - from.y));
     return { options, cursor: distances.indexOf(Math.min(...distances)) };
   }
 
