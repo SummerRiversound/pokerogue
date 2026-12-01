@@ -5,6 +5,7 @@ import { TextStyle } from "#enums/text-style";
 import type { ShowDialogueOptions, ShowTextOptions } from "#types/ui-types";
 import { AwaitableUiHandler } from "#ui/awaitable-ui-handler";
 import { addBBCodeTextObject } from "#ui/text";
+import type { ScreenText } from "#ui/ui-handler";
 import { hasSpecialWrapSpace, wrapTextAtSpaces } from "#ui/utils/text-wrap";
 import { getFrameMs } from "#utils/common";
 import type BBCodeText from "phaser4-rex-plugins/plugins/bbcodetext";
@@ -26,6 +27,9 @@ export abstract class MessageUiHandler extends AwaitableUiHandler {
   private nameText: BBCodeText;
 
   public readonly wordWrapWidth: number = 1780;
+
+  /** The full text of the current message, kept whole while the text box types it out */
+  private fullText = "";
 
   /**
    * Add the name box shown by {@linkcode showDialogue} to the given message container.
@@ -179,6 +183,7 @@ export abstract class MessageUiHandler extends AwaitableUiHandler {
     }
     if (delay > 0) {
       this.clearText();
+      this.fullText = text;
       if (prompt) {
         this.pendingPrompt = true;
       }
@@ -242,6 +247,7 @@ export abstract class MessageUiHandler extends AwaitableUiHandler {
       });
     } else {
       this.message.setText(text);
+      this.fullText = text;
       if (prompt) {
         this.pendingPrompt = true;
       }
@@ -330,7 +336,13 @@ export abstract class MessageUiHandler extends AwaitableUiHandler {
 
   clearText() {
     this.message.setText("");
+    this.fullText = "";
     this.pendingPrompt = false;
+  }
+
+  override getScreenText(): ScreenText {
+    const message = this.fullText.replace(/\s*\n\s*/g, " ").trim();
+    return message ? { message } : {};
   }
 
   clear() {

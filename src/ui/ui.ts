@@ -59,7 +59,7 @@ import { TargetSelectUiHandler } from "#ui/target-select-ui-handler";
 import { TestDialogueUiHandler } from "#ui/test-dialogue-ui-handler";
 import { addTextObject } from "#ui/text";
 import { TitleUiHandler } from "#ui/title-ui-handler";
-import type { UiHandler } from "#ui/ui-handler";
+import type { ScreenText, UiHandler } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { UnavailableModalUiHandler } from "#ui/unavailable-modal-ui-handler";
 import { executeIf } from "#utils/common";
@@ -257,6 +257,23 @@ export class UI extends Phaser.GameObjects.Container {
       return handler;
     }
     return this.getMessageHandler();
+  }
+
+  /**
+   * Describe the current screen as plain text, including the message box shown alongside it.
+   * @returns The screen's text, or `undefined` if the current screen does not describe itself yet
+   */
+  public getScreenText(): ScreenText | undefined {
+    const handler = this.getHandler();
+    const screenText = handler.active ? handler.getScreenText() : undefined;
+    if (!screenText) {
+      return;
+    }
+    const messageHandler = this.getCurrentMessageHandler();
+    if (messageHandler === handler) {
+      return screenText;
+    }
+    return { ...messageHandler.getScreenText(), ...screenText };
   }
 
   public processInfoButton(pressed: boolean) {
