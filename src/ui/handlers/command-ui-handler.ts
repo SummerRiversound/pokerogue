@@ -10,7 +10,7 @@ import { UiMode } from "#enums/ui-mode";
 import type { CommandPhase } from "#phases/command-phase";
 import { PartyUiHandler } from "#ui/party-ui-handler";
 import { addTextObject } from "#ui/text";
-import { UiHandler } from "#ui/ui-handler";
+import { type ScreenText, UiHandler } from "#ui/ui-handler";
 import { canTerastallize } from "#utils/pokemon-utils";
 import i18next from "i18next";
 
@@ -23,14 +23,19 @@ export class CommandUiHandler extends UiHandler {
   protected fieldIndex = 0;
   protected cursor2 = 0;
 
-  setup() {
-    const ui = this.getUi();
-    const commands = [
+  /** @returns The labels of the four commands, indexed by {@linkcode Command} */
+  private static getCommandLabels(): string[] {
+    return [
       i18next.t("commandUiHandler:fight"),
       i18next.t("commandUiHandler:ball"),
       i18next.t("commandUiHandler:pokemon"),
       i18next.t("commandUiHandler:run"),
     ];
+  }
+
+  setup() {
+    const ui = this.getUi();
+    const commands = CommandUiHandler.getCommandLabels();
 
     this.commandsContainer = globalScene.add.container(217, -38.7);
     this.commandsContainer.setName("commands");
@@ -190,6 +195,11 @@ export class CommandUiHandler extends UiHandler {
     }
 
     return success;
+  }
+
+  // shortcut: the Terastallize button is not described yet, so its cursor position has no option; add it before shipping
+  override getScreenText(): ScreenText {
+    return { options: CommandUiHandler.getCommandLabels(), cursor: this.getCursor() };
   }
 
   canTera(): boolean {

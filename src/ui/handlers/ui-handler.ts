@@ -2,6 +2,19 @@ import { globalScene } from "#app/global-scene";
 import type { Button } from "#enums/buttons";
 
 /**
+ * What a screen currently shows, as plain text for front ends that cannot see the canvas
+ * (screen readers, text clients).
+ */
+export interface ScreenText {
+  /** The message box text, with line breaks collapsed to spaces */
+  message?: string;
+  /** The selectable options, in cursor order */
+  options?: string[];
+  /** Index into {@linkcode options} of the highlighted option */
+  cursor?: number;
+}
+
+/**
  * A basic abstract class to act as a holder and processor for UI elements.
  */
 export abstract class UiHandler {
@@ -42,6 +55,14 @@ export abstract class UiHandler {
    */
   protected setMouseCursorStyle(cursorStyle: "pointer" | "default") {
     globalScene.input.manager.canvas.style.cursor = cursorStyle;
+  }
+
+  /**
+   * Describe what this screen currently shows.
+   * @returns The screen's text, or `undefined` if this screen does not describe itself yet
+   */
+  getScreenText(): ScreenText | undefined {
+    return undefined;
   }
 
   clear() {
