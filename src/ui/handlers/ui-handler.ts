@@ -8,10 +8,24 @@ import type { Button } from "#enums/buttons";
 export interface ScreenText {
   /** The message box text, with line breaks collapsed to spaces */
   message?: string;
-  /** The selectable options, in cursor order */
+  /**
+   * The selectable options, in cursor order.
+   * For a screen with no description of its own, every visible text in reading order instead.
+   */
   options?: string[];
   /** Index into {@linkcode options} of the highlighted option */
   cursor?: number;
+}
+
+/**
+ * @param text - Text as drawn on the canvas
+ * @returns The text without formatting tags, with line breaks collapsed to spaces
+ */
+export function stripScreenTextFormatting(text: string): string {
+  return text
+    .replace(/\[\/?[a-z]+(=[^\]]*)?\]/gi, "")
+    .replace(/\s*\n\s*/g, " ")
+    .trim();
 }
 
 /**

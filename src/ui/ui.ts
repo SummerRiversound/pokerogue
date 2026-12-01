@@ -59,7 +59,7 @@ import { TargetSelectUiHandler } from "#ui/target-select-ui-handler";
 import { TestDialogueUiHandler } from "#ui/test-dialogue-ui-handler";
 import { addTextObject } from "#ui/text";
 import { TitleUiHandler } from "#ui/title-ui-handler";
-import type { ScreenText, UiHandler } from "#ui/ui-handler";
+import { type ScreenText, stripScreenTextFormatting, type UiHandler } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { UnavailableModalUiHandler } from "#ui/unavailable-modal-ui-handler";
 import { executeIf } from "#utils/common";
@@ -111,6 +111,17 @@ const noTransitionModes = [
   UiMode.CHANGE_PASSWORD_FORM,
   UiMode.ALERT_MODAL,
 ];
+
+/** @returns Whether a game object is drawn at all (used on both real Phaser objects and test stand-ins) */
+function isShown(obj: any): boolean {
+  return !!obj && obj.visible !== false && obj.alpha !== 0;
+}
+
+/** @returns Whether a game object is one of the cursor images (`cursor`, `cursor_tera`, ...) */
+function isCursorImage(obj: any): boolean {
+  const textureKey: unknown = typeof obj.texture === "string" ? obj.texture : obj.texture?.key;
+  return typeof textureKey === "string" && textureKey.startsWith("cursor");
+}
 
 // biome-ignore lint/style/useNamingConvention: a unique case (only 2 letters)
 export class UI extends Phaser.GameObjects.Container {
@@ -265,15 +276,59 @@ export class UI extends Phaser.GameObjects.Container {
    */
   public getScreenText(): ScreenText | undefined {
     const handler = this.getHandler();
-    const screenText = handler.active ? handler.getScreenText() : undefined;
-    if (!screenText) {
+    if (!handler.active) {
       return;
     }
+    const screenText = handler.getScreenText() ?? this.getVisibleText();
     const messageHandler = this.getCurrentMessageHandler();
     if (messageHandler === handler) {
       return screenText;
     }
     return { ...messageHandler.getScreenText(), ...screenText };
+  }
+
+  /**
+   * Describe a screen that has no description of its own: every visible text outside the message box,
+   * in reading order, with the cursor on the text nearest the cursor image.
+   */
+  private getVisibleText(): ScreenText {
+    const messageHandler = this.getMessageHandler();
+    const skipped = new Set<unknown>([messageHandler.message, messageHandler.nameBoxContainer]);
+    const texts: { text: string; x: number; y: number }[] = [];
+    let cursorAt: { x: number; y: number } | undefined;
+
+    // Typed loosely: this walks both real Phaser objects and the lighter stand-ins used in tests
+    const visit = (obj: any, parentX: number, parentY: number): void => {
+      if (!isShown(obj) || skipped.has(obj)) {
+        return;
+      }
+      const x = parentX + (obj.x ?? 0);
+      const y = parentY + (obj.y ?? 0);
+      if (typeof obj.text === "string") {
+        const text = stripScreenTextFormatting(obj.text);
+        texts.push(...(text ? [{ text, x, y }] : []));
+        return;
+      }
+      if (isCursorImage(obj)) {
+        cursorAt = { x, y };
+      }
+      for (const child of obj.list ?? []) {
+        visit(child, x, y);
+      }
+    };
+    for (const child of this.list) {
+      visit(child, 0, 0);
+    }
+
+    // Texts within a few pixels of each other vertically share a row
+    texts.sort((a, b) => Math.round(a.y / 4) - Math.round(b.y / 4) || a.x - b.x);
+    const options = texts.map(({ text }) => text);
+    if (!cursorAt || texts.length === 0) {
+      return { options };
+    }
+    const { x, y } = cursorAt;
+    const distances = texts.map(text => Math.hypot(text.x - x, text.y - y));
+    return { options, cursor: distances.indexOf(Math.min(...distances)) };
   }
 
   public processInfoButton(pressed: boolean) {

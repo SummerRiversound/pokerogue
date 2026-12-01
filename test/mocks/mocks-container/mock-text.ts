@@ -20,8 +20,20 @@ export class MockText implements MockGameObject {
   public name: string;
   public color?: string;
   public active = true;
+  // Kept so `UI#getScreenText` can find visible text in reading order, as it does with real Phaser text
+  public x: number;
+  public y: number;
+  public visible = true;
 
-  constructor(textureManager: MockTextureManager, _x, _y, _content, _styleOptions) {
+  constructor(
+    textureManager: MockTextureManager,
+    x?: number,
+    y?: number,
+    content?: string | string[],
+    _styleOptions?,
+  ) {
+    this.x = x ?? 0;
+    this.y = y ?? 0;
     this.scene = textureManager["scene"];
     this.textureManager = textureManager;
     this.style = {};
@@ -30,7 +42,7 @@ export class MockText implements MockGameObject {
     // Phaser.Textures.TextureManager.prototype.addCanvas = () => {};
     UI.prototype.showText = this.showText;
     UI.prototype.showDialogue = this.showDialogue;
-    this.text = "";
+    this.text = Array.isArray(content) ? content.join("\n") : (content ?? "");
     this.phaserText = "";
     // super(scene, x, y);
     // this.phaserText = new Phaser.GameObjects.Text(scene, x, y, content, styleOptions);
@@ -127,7 +139,9 @@ export class MockText implements MockGameObject {
     return this;
   }
 
-  off(_event, _callback, _obj) {}
+  off(_event, _callback, _obj): this {
+    return this;
+  }
 
   removedFromScene() {}
 
@@ -152,17 +166,18 @@ export class MockText implements MockGameObject {
     // return this.phaserText.addedToScene();
   }
 
-  setVisible(_visible): this {
+  setVisible(visible: boolean): this {
+    this.visible = visible;
     return this;
   }
 
-  setY(_y): this {
-    // return this.phaserText.setY(y);
+  setY(y: number): this {
+    this.y = y;
     return this;
   }
 
-  setX(_x): this {
-    // return this.phaserText.setX(x);
+  setX(x: number): this {
+    this.x = x;
     return this;
   }
 
@@ -173,7 +188,9 @@ export class MockText implements MockGameObject {
    * @param z The z position of this Game Object. Default 0.
    * @param w The w position of this Game Object. Default 0.
    */
-  setPosition(_x?: number, _y?: number, _z?: number, _w?: number): this {
+  setPosition(x = 0, y = x, _z?: number, _w?: number): this {
+    this.x = x;
+    this.y = y;
     return this;
   }
 
@@ -345,7 +362,9 @@ export class MockText implements MockGameObject {
     return this.runWordWrap(this.text).split("\n");
   }
 
-  on(_event: string | symbol, _fn: () => void, _context?: any) {}
+  on(_event: string | symbol, _fn: () => void, _context?: any): this {
+    return this;
+  }
 
   setActive(_active: boolean): this {
     return this;

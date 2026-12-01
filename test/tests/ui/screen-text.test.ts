@@ -5,7 +5,7 @@ import { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
 import { GameManager } from "#test/framework/game-manager";
 import Phaser from "phaser";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("UI - screen text", () => {
   let phaserGame: Phaser.Game;
@@ -59,5 +59,22 @@ describe("UI - screen text", () => {
     game.scene.ui.getMessageHandler().showText("Pikachu used\nTackle!");
 
     expect(game.scene.ui.getScreenText()).toEqual({ message: "Pikachu used Tackle!" });
+  });
+
+  it("falls back to the visible text in reading order, pointing the cursor at the text nearest the cursor", async () => {
+    // Rewards the wave 1 shop never sells, so each name appears once
+    game.override.startingLevel(100).itemRewards([{ name: "RARE_CANDY" }, { name: "LURE" }, { name: "LEFTOVERS" }]);
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    game.move.select(MoveId.TACKLE);
+    await game.doKillOpponents();
+    await game.phaseInterceptor.to("SelectModifierPhase");
+    const handler = game.scene.ui.getHandler();
+    await vi.waitFor(() => expect(handler["awaitingActionInput"]).toBe(true));
+
+    const { options = [], cursor = -1 } = game.scene.ui.getScreenText() ?? {};
+    const rewards = ["Rare Candy", "Lure", "Leftovers"].map(name => options.indexOf(name));
+    expect(rewards).not.toContain(-1);
+    expect(rewards).toEqual([...rewards].sort((a, b) => a - b));
+    expect(options[cursor]).toBe("Rare Candy");
   });
 });
