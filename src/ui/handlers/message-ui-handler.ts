@@ -5,7 +5,7 @@ import { TextStyle } from "#enums/text-style";
 import type { ShowDialogueOptions, ShowTextOptions } from "#types/ui-types";
 import { AwaitableUiHandler } from "#ui/awaitable-ui-handler";
 import { addBBCodeTextObject } from "#ui/text";
-import type { ScreenText } from "#ui/ui-handler";
+import { type ScreenText, stripScreenTextFormatting } from "#ui/ui-handler";
 import { hasSpecialWrapSpace, wrapTextAtSpaces } from "#ui/utils/text-wrap";
 import { getFrameMs } from "#utils/common";
 import type BBCodeText from "phaser4-rex-plugins/plugins/bbcodetext";
@@ -341,7 +341,7 @@ export abstract class MessageUiHandler extends AwaitableUiHandler {
   }
 
   override getScreenText(): ScreenText {
-    const message = this.fullText.replace(/\s*\n\s*/g, " ").trim();
+    const message = stripScreenTextFormatting(this.fullText);
     return message ? { message } : {};
   }
 
