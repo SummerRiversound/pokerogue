@@ -265,8 +265,13 @@ export class MockText implements MockGameObject {
     return this;
   }
 
+  /** Set by whichever container (real or mock) holds this text, so destroying it can leave that container */
+  public parentContainer?: { remove(obj: unknown): unknown } | null;
+
   destroy() {
-    // return this.phaserText.destroy();
+    // Like real text, destroyed text no longer sits in its parent
+    this.parentContainer?.remove(this);
+    this.parentContainer = null;
     this.list = [];
   }
 

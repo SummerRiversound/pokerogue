@@ -118,7 +118,13 @@ export class MockContainer implements MockGameObject {
     return this;
   }
 
+  /** Set by whichever container (real or mock) holds this object, so destroying it can leave that container */
+  public parentContainer?: { remove(obj: unknown): unknown } | null;
+
   destroy() {
+    // Like a real game object, a destroyed one no longer sits in its parent
+    this.parentContainer?.remove(this);
+    this.parentContainer = null;
     this.list = [];
   }
 
@@ -228,9 +234,15 @@ export class MockContainer implements MockGameObject {
     return this;
   }
 
-  add(obj: MockGameObject | MockGameObject[]): this {
-    this.list.push(...coerceArray(obj));
+  // Called by a real Phaser container when it lets go of this object, after `off`
+  removedFromScene(): void {}
+
+  addToDisplayList(): this {
     return this;
+  }
+
+  add(obj: MockGameObject | MockGameObject[]): this {
+    return this.addAt(obj, this.list.length);
   }
 
   removeAll(): this {
@@ -241,7 +253,11 @@ export class MockContainer implements MockGameObject {
 
   addAt(obj: MockGameObject | MockGameObject[], index = 0): this {
     // Adds a Game Object to this Container at the given index.
-    this.list.splice(index, 0, ...coerceArray(obj));
+    const items = coerceArray(obj);
+    for (const item of items) {
+      (item as { parentContainer?: unknown }).parentContainer = this;
+    }
+    this.list.splice(index, 0, ...items);
     return this;
   }
 
@@ -250,6 +266,7 @@ export class MockContainer implements MockGameObject {
       const index = this.list.indexOf(item);
       if (index !== -1) {
         this.list.splice(index, 1);
+        (item as { parentContainer?: unknown }).parentContainer = null;
       }
       if (destroyChild) {
         item.destroy?.();
