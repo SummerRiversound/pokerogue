@@ -2,7 +2,8 @@
  * Prototype: play a battle in the terminal using only `UI#getScreenText`.
  *
  * Run with:
- *   POKEROGUE_TERM=1 pnpm vitest run test/term/play.test.ts
+ *   CI=1 POKEROGUE_TERM=1 pnpm vitest run test/term/play.test.ts
+ * (`CI=1` stops Vitest's live progress lines from drawing over the game)
  *
  * Keys: arrows or WASD move the cursor, Enter/Z/Space confirms, Backspace/X/Esc goes back, Q quits.
  * Set POKEROGUE_TERM_INPUT to a file of keys to play without a terminal (one key per line).
