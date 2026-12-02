@@ -279,7 +279,14 @@ export class UI extends Phaser.GameObjects.Container {
     if (!handler.active) {
       return;
     }
-    const screenText = handler.getScreenText() ?? this.getVisibleText();
+    const own = handler.getScreenText();
+    // A screen built on a message box (the party screen, say) may describe only its message; the battle
+    // message box itself is the one screen that really has nothing else to show
+    const screenText =
+      own?.options || handler === this.getMessageHandler() ? own : { ...this.getVisibleText(), ...own };
+    if (!screenText) {
+      return;
+    }
     const messageHandler = this.getCurrentMessageHandler();
     if (messageHandler === handler) {
       return screenText;
@@ -292,10 +299,15 @@ export class UI extends Phaser.GameObjects.Container {
    * in reading order, with the cursor on the text of whatever the cursor image points at.
    */
   private getVisibleText(): ScreenText {
-    const messageHandler = this.getMessageHandler();
-    const skipped = new Set<unknown>([messageHandler.message, messageHandler.nameBoxContainer]);
+    // Message boxes are described on their own
+    const skipped = new Set<unknown>(
+      [this.getMessageHandler(), this.getCurrentMessageHandler()].flatMap(({ message, nameBoxContainer }) => [
+        message,
+        nameBoxContainer,
+      ]),
+    );
     type Point = { x: number; y: number };
-    type Found = { text: string; x: number; y: number; target?: Point };
+    type Found = { text: string; x: number; y: number; target: Point | undefined };
     const texts: Found[] = [];
     let cursor: (Point & { parent: unknown }) | undefined;
     const addText = (raw: string, x: number, y: number, target?: Point): void => {
