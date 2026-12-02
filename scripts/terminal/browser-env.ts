@@ -3,11 +3,20 @@
  * Import this before anything that loads Phaser or the game.
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { JSDOM } from "jsdom";
+
+// Phaser and the game log constantly from the moment they load; only the screen belongs on the terminal,
+// so errors go to a file and the rest is dropped
+const errorLog = join(homedir(), ".pokerogue-term", "errors.log");
+mkdirSync(dirname(errorLog), { recursive: true });
+for (const level of ["log", "info", "debug", "warn"] as const) {
+  console[level] = () => {};
+}
+console.error = (...args: unknown[]) => appendFileSync(errorLog, `${args.map(String).join(" ")}\n`);
 
 const { window } = new JSDOM("<!doctype html><html><body><div id='app'></div></body></html>", {
   url: "http://localhost/",

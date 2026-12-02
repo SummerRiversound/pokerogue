@@ -21,6 +21,7 @@ import "#init/init-manifest";
 import "#app/i18n";
 
 import { BattleScene } from "#app/battle-scene";
+import { settings } from "#app/global-settings-manager";
 import { getStatusEffectDescriptor } from "#data/status-effect";
 import { Button } from "#enums/buttons";
 import { StatusEffect } from "#enums/status-effect";
@@ -32,8 +33,6 @@ import { GameWrapper } from "#test/framework/game-wrapper";
 import { MockImage } from "#test/mocks/mocks-container/mock-image";
 import { UI } from "#ui/ui";
 import fs from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import i18next from "i18next";
 import Phaser from "phaser";
 import BBCodeText from "phaser4-rex-plugins/plugins/bbcodetext";
@@ -111,19 +110,13 @@ function cleanMessage(text: string): string {
     .trim();
 }
 
-// Phaser and the game log constantly; only the screen belongs on the terminal, errors go to a file
-const errorLog = join(homedir(), ".pokerogue-term", "errors.log");
-fs.mkdirSync(join(homedir(), ".pokerogue-term"), { recursive: true });
-for (const level of ["log", "info", "debug", "warn"] as const) {
-  console[level] = () => {};
-}
-console.error = (...args: unknown[]) => fs.appendFileSync(errorLog, `${args.map(String).join(" ")}\n`);
-
 const language = pickLanguage();
 await i18next.changeLanguage(language);
 const labels = language === "ko" ? LABELS.ko : LABELS.en;
 
 await initializeGame();
+// Animations are never seen here, and some (stat changes) need renderer features the stand-ins lack
+settings.update("display", "enableMoveAnimations", false);
 const { audioManager } = await import("#app/global-audio-manager");
 audioManager.playBgm = () => null;
 audioManager.replaceBgmUntilEnd = () => null!;
@@ -190,8 +183,8 @@ const draw = () => {
   const frame = render();
   if (frame !== last) {
     last = frame;
-    // Scripted play keeps every frame so the run can be read back afterwards
-    process.stdout.write(scriptPath ? `\n----------\n${frame}\n` : `\u001b[2J\u001b[H${frame}\n`);
+    // Output written to a file keeps every frame so the run can be read back afterwards
+    process.stdout.write(process.stdout.isTTY ? `\u001b[2J\u001b[H${frame}\n` : `\n----------\n${frame}\n`);
   }
 };
 setInterval(draw, 50);
