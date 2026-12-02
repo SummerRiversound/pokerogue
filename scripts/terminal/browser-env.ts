@@ -11,7 +11,7 @@ import { JSDOM } from "jsdom";
 
 // Phaser and the game log constantly from the moment they load; only the screen belongs on the terminal,
 // so errors go to a file and the rest is dropped
-const errorLog = join(homedir(), ".pokerogue-term", "errors.log");
+export const errorLog = join(homedir(), ".pokerogue-term", "errors.log");
 mkdirSync(dirname(errorLog), { recursive: true });
 for (const level of ["log", "info", "debug", "warn"] as const) {
   console[level] = () => {};
