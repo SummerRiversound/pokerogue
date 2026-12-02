@@ -56,12 +56,14 @@ describe("UI - screen text", () => {
     await game.classicMode.startBattle(SpeciesId.PIKACHU);
     game.scene.ui.processInput(Button.RIGHT);
     game.scene.ui.processInput(Button.ACTION);
+    // The ball menu remembers its cursor between battles, so start from wherever it is
+    const before = game.scene.ui.getScreenText()?.cursor ?? -1;
     game.scene.ui.processInput(Button.DOWN);
 
     expect(game.scene.ui.getScreenText()).toEqual({
       message: "What will Pikachu do?",
       options: ["Poké Ball ×5", "Great Ball ×0", "Ultra Ball ×0", "Rogue Ball ×0", "Master Ball ×0", "Cancel"],
-      cursor: 1,
+      cursor: (before + 1) % 6,
     });
 
     game.scene.ui.processInput(Button.CANCEL);
