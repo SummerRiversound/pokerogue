@@ -2121,24 +2121,22 @@ export class StarterSelectUiHandler extends MessageUiHandler {
         ? `${nameOf(starterId)} ${globalScene.gameData.getSpeciesStarterValue(starterId)}`
         : "-",
     );
-    const options = [...starters, i18next.t("common:start"), i18next.t("starterSelectUiHandler:randomize")];
+    // The chosen party, marked ✓, sits between the starters and the buttons as it does on screen
+    const party = this.partyStarterIds.map(
+      starterId => `✓ ${nameOf(starterId)} ${globalScene.gameData.getSpeciesStarterValue(starterId)}`,
+    );
+    const options = [...starters, ...party, i18next.t("common:start"), i18next.t("starterSelectUiHandler:randomize")];
 
-    let cursor: number | undefined = this.scrollCursor * COLUMNS + this.cursor;
+    let cursor = this.scrollCursor * COLUMNS + this.cursor;
     if (this.partyCursorObj.visible) {
-      const partyIndex = this.filteredStarterIds.indexOf(this.partyStarterIds[this.partyIconsCursorIndex]);
-      cursor = partyIndex === -1 ? undefined : partyIndex;
+      cursor = starters.length + this.partyIconsCursorIndex;
     } else if (this.startCursorObj.visible) {
-      cursor = starters.length;
+      cursor = starters.length + party.length;
     } else if (this.randomCursorObj.visible) {
-      cursor = starters.length + 1;
+      cursor = starters.length + party.length + 1;
     }
 
-    return {
-      ...super.getScreenText(),
-      options,
-      ...(cursor === undefined ? {} : { cursor }),
-      details: [this.partyStarterIds.map(nameOf).join(", "), this.valueLimitLabel.text].filter(Boolean),
-    };
+    return { ...super.getScreenText(), options, cursor, details: [this.valueLimitLabel.text] };
   }
 
   public override processInput(button: Button): boolean {
