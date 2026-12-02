@@ -29,7 +29,7 @@ npm run term
 | Key                 | Does                                                                                      |
 | ------------------- | ----------------------------------------------------------------------------------------- |
 | Arrow keys / WASD   | Move the cursor                                                                           |
-| Enter / Z / Space   | Select                                                                                    |
+| Space / Enter / Z   | Select                                                                                    |
 | Esc / X / Backspace | Go back                                                                                   |
 | `/`                 | Search the list on screen; type part of a name and press Enter (again for the next match) |
 | T                   | Switch to the next look                                                                   |

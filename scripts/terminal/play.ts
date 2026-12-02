@@ -15,6 +15,7 @@
  */
 
 import { errorLog } from "./browser-env";
+import { startLoading, stopLoading } from "./loading";
 // The same start-up imports as the game's entry point (`src/main.ts`), in the same order
 import "#app/polyfills";
 import "#init/init-manifest";
@@ -83,16 +84,16 @@ const LABELS = {
     actions: "Choose",
     message: "Message",
     continueKeys: [
-      ["Enter", "continue"],
+      ["Space", "continue"],
       ["Q", "quit"],
     ] as [string, string][],
     you: "You",
     foe: "Foe",
-    next: "▼ Enter",
+    next: "▼ Space",
     noText: (mode: string) => `(${mode} has no text yet)`,
     keys: [
       ["↑↓←→", "move"],
-      ["Enter", "select"],
+      ["Space", "select"],
       ["Esc", "back"],
       ["/", "search"],
       ["T", "look"],
@@ -111,7 +112,8 @@ const LABELS = {
       minimal: "Minimal — no borders, only colour, weight and dimming",
       classic: "Classic — the field on top, message and command boxes below, like the game",
     } satisfies Record<LookName, string>,
-    loading: "Starting the game…",
+    loadingData: "Preparing the game data",
+    loadingScreen: "Building the screens",
   },
   ko: {
     title: "포켓로그",
@@ -120,16 +122,16 @@ const LABELS = {
     actions: "고르기",
     message: "메시지",
     continueKeys: [
-      ["Enter", "계속"],
+      ["Space", "계속"],
       ["Q", "끝내기"],
     ] as [string, string][],
     you: "나",
     foe: "상대",
-    next: "▼ Enter",
+    next: "▼ Space",
     noText: (mode: string) => `(${mode} 화면은 아직 글자로 볼 수 없어요)`,
     keys: [
       ["↑↓←→", "이동"],
-      ["Enter", "선택"],
+      ["Space", "선택"],
       ["Esc", "뒤로"],
       ["/", "검색"],
       ["T", "모양"],
@@ -148,7 +150,8 @@ const LABELS = {
       minimal: "강조형 — 테두리 없이 색과 굵기로만 나눠요",
       classic: "게임 상자형 — 원작처럼 위에 포켓몬, 아래에 메시지·명령 상자",
     } satisfies Record<LookName, string>,
-    loading: "게임을 준비하고 있어요…",
+    loadingData: "게임 데이터를 준비하는 중",
+    loadingScreen: "화면을 만드는 중",
   },
 };
 
@@ -189,9 +192,6 @@ const restoreTerminal = () => {
     process.stdin.setRawMode(false);
   }
 };
-if (process.stdout.isTTY) {
-  process.stdout.write("\u001b[?1049h\u001b[?25l");
-}
 const screenWidth = () => Math.min(process.stdout.columns || 80, 100);
 
 // The look: POKEROGUE_TERM_LOOK, else the one picked before, else asked for on a terminal (panels otherwise)
@@ -215,9 +215,11 @@ if (
   && !isLook(lookFromEnv)
   && !isLook(savedLook)
 ) {
+  stopLoading();
   look = await chooseLook();
   saveLook(look);
 }
+startLoading(labels.loadingData);
 
 /** Ask which look to play in, showing a sample screen in the highlighted look */
 async function chooseLook(): Promise<LookName> {
@@ -271,7 +273,6 @@ async function chooseLook(): Promise<LookName> {
         drawChooser();
       } else if (action === Button.ACTION) {
         process.stdin.off("data", onKey);
-        process.stdout.write(`\u001b[2J\u001b[H${labels.loading}\n`);
         resolve(LOOKS[picked]);
       } else if (action === "quit") {
         restoreTerminal();
@@ -314,6 +315,7 @@ for (const [name, fn] of [
 const wrapper = new GameWrapper(new Phaser.Game({ type: Phaser.HEADLESS }), false);
 const scene = new BattleScene();
 // Builds the scene and starts the game at its first phase (login, skipped by VITE_BYPASS_LOGIN, then the title)
+startLoading(labels.loadingScreen);
 await wrapper.setScene(scene);
 const ui = scene.ui;
 
@@ -398,30 +400,52 @@ let search: string | undefined;
 let notice: string | undefined;
 
 /**
- * Move the cursor to an option by pressing the arrow keys, the way a player would.
- * Lists move one step per Down and grids a whole row, so step down while that does not pass the target,
- * otherwise step right; and the mirror image going up. Gives up when the cursor stops moving.
+ * Move the cursor to an option by pressing the game's arrow keys, the way a player would.
+ * Going forward: try Right first (the next cell in a grid row), undoing it if it overshoots; then Down
+ * (the next item in a list, or a whole row in a grid), walking back Left along the row if that overshoots.
+ * Going back is the mirror image. Gives up when no key brings the cursor closer.
+ * @returns Whether the cursor reached the target
  */
-const moveCursorTo = (target: number): void => {
+const moveCursorTo = (target: number): boolean => {
   const cursorNow = () => ui.getScreenText()?.cursor;
-  for (let presses = 0; presses < 500; presses++) {
+  for (let rounds = 0; rounds < 200; rounds++) {
     const from = cursorNow();
     if (from === undefined || from === target) {
-      return;
+      return from === target;
     }
     const forward = target > from;
-    ui.processInput(forward ? Button.DOWN : Button.UP);
-    const after = cursorNow();
-    if (after === undefined || after === from || (forward ? after > target : after < target)) {
-      if (after !== from) {
-        ui.processInput(forward ? Button.UP : Button.DOWN);
-      }
-      ui.processInput(forward ? Button.RIGHT : Button.LEFT);
-      if (cursorNow() === from) {
-        return;
+    const closer = (cursor: number | undefined) =>
+      cursor !== undefined && (forward ? cursor > from && cursor <= target : cursor < from && cursor >= target);
+    const along = forward ? Button.RIGHT : Button.LEFT;
+    const alongBack = forward ? Button.LEFT : Button.RIGHT;
+
+    ui.processInput(along);
+    if (closer(cursorNow())) {
+      continue;
+    }
+    if (cursorNow() !== from) {
+      ui.processInput(alongBack);
+      if (cursorNow() !== from) {
+        return false;
       }
     }
+
+    ui.processInput(forward ? Button.DOWN : Button.UP);
+    let now = cursorNow();
+    // A grid jumped a whole row past the target: walk back along the new row
+    while (now !== undefined && (forward ? now > target : now < target)) {
+      ui.processInput(alongBack);
+      const next = cursorNow();
+      if (next === now) {
+        break;
+      }
+      now = next;
+    }
+    if (!closer(now)) {
+      return false;
+    }
   }
+  return false;
 };
 
 /** Handle a key while searching: type, erase, Enter to jump to the next match, Esc to stop */
@@ -471,10 +495,29 @@ const press = (key: string): boolean => {
   if (action === "quit") {
     return false;
   }
+  if ((action === Button.UP || action === Button.DOWN) && stepListCursor(action === Button.DOWN ? 1 : -1)) {
+    return true;
+  }
   if (action !== undefined) {
     ui.processInput(action);
   }
   return true;
+};
+
+/**
+ * Up and Down move one row in the list the terminal draws, even where the game lays the options out as
+ * a grid (the starters, the 2×2 command menu). The classic look draws four or fewer options as the
+ * game's grid, so there the game's own arrows already match.
+ * @returns Whether the step was taken; when it was not, the key goes to the game as usual
+ */
+const stepListCursor = (step: 1 | -1): boolean => {
+  const screen = ui.getScreenText();
+  const options = screen?.options ?? [];
+  if (screen?.cursor === undefined || (look === "classic" && options.length <= 4)) {
+    return false;
+  }
+  const target = screen.cursor + step;
+  return target >= 0 && target < options.length && moveCursorTo(target);
 };
 
 const scriptPath = process.env.POKEROGUE_TERM_INPUT;
@@ -495,6 +538,7 @@ const draw = () => {
 };
 
 const crash = (error: unknown) => {
+  stopLoading();
   console.error(error instanceof Error ? error.stack : String(error));
   restoreTerminal();
   process.stderr.write(`${labels.crashed(error instanceof Error ? error.message : String(error), errorLog)}\n`);
@@ -502,6 +546,7 @@ const crash = (error: unknown) => {
 };
 process.on("uncaughtException", crash);
 process.on("unhandledRejection", crash);
+stopLoading();
 setInterval(draw, 50);
 
 const finish = () => {
