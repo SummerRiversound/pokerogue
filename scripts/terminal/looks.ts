@@ -41,6 +41,8 @@ export interface LookLabels {
   title: string;
   battle: string;
   log: string;
+  /** Title for the message waiting for Enter */
+  message: string;
   actions: string;
   you: string;
   foe: string;
@@ -139,9 +141,39 @@ const footerLine = (footer: Footer) => {
   return footer.kind === "search" ? `${accent(`${footer.label}:`)} ${footer.query}█  ${keys}` : keys;
 };
 
-/** Older messages dim, the newest one plain */
-const logLines = (log: string[], count: number) =>
-  log.slice(-count).map((message, i, shown) => (i === shown.length - 1 ? message : dim(message)));
+/** Break plain text into lines of at most `width` columns, at spaces where it can and mid-word where it must */
+function wrapPlain(text: string, width: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    const joined = line ? `${line} ${word}` : word;
+    if (displayWidth(joined) <= width) {
+      line = joined;
+      continue;
+    }
+    if (line) {
+      lines.push(line);
+    }
+    line = "";
+    for (const char of word) {
+      if (displayWidth(line + char) > width) {
+        lines.push(line);
+        line = "";
+      }
+      line += char;
+    }
+  }
+  return [...lines, line];
+}
+
+/** The last `count` messages wrapped to `width`: older ones dim, the newest one plain */
+const logLines = (log: string[], count: number, width: number) =>
+  log
+    .slice(-count)
+    .flatMap((message, i, shown) => wrapPlain(message, width).map(part => (i === shown.length - 1 ? part : dim(part))));
+
+/** The question above the options, in bold, wrapped to `width` */
+const promptLines = (prompt: string, width: number) => wrapPlain(prompt, width).map(bold);
 
 /** Lay out lines as one bordered box section, each line padded so the right border lines up */
 function boxRows(lines: string[], inner: number): string[] {
@@ -167,11 +199,28 @@ const rule = (left: string, title: string | undefined, right: string, inner: num
   return `${border(`${left}─ `)}${bold(shown)} ${border(`${fill}${right}`)}`;
 };
 
+/**
+ * The option rows. While the game waits for Enter the options cannot be used, so they are all dimmed
+ * and none is highlighted; otherwise `mark` draws each one.
+ */
 function optionRows(frame: Frame, width: number, mark: (text: string, isSelected: boolean) => string): string[] {
-  return visibleOptions(frame).map(entry =>
-    entry === "gap" ? dim(fitPlain("  …", width)) : mark(frame.options[entry], entry === frame.cursor),
-  );
+  return visibleOptions(frame).map(entry => {
+    if (entry === "gap") {
+      return dim(fitPlain("  …", width));
+    }
+    return frame.waiting ? dim(`   ${frame.options[entry]}`) : mark(frame.options[entry], entry === frame.cursor);
+  });
 }
+
+/** The message waiting for Enter, with ▼ Enter right after it */
+const continueLines = (frame: Frame, labels: LookLabels, width: number): string[] => {
+  // Glue ▼ Enter to the last word with no-break spaces, so wrapping never leaves it alone on a line
+  const glued = labels.next.replace(/ /g, " ");
+  const lines = wrapPlain(`${frame.prompt ?? ""} ${glued}`.trim(), width);
+  const last = lines.at(-1) ?? "";
+  const body = last.length > glued.length ? last.slice(0, last.length - glued.length - 1) : "";
+  return [...lines.slice(0, -1).map(bold), body ? `${bold(body)} ${accent(labels.next)}` : accent(labels.next)];
+};
 
 /** A: lazygit/k9s-like bordered sections for the field, the log and the options */
 function panels(frame: Frame, labels: LookLabels, width: number): string {
@@ -182,14 +231,24 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
     sections.push([labels.battle, frame.field.map(row => fieldLine(row, labels, nameWidth))]);
   }
   if (frame.log.length > 0) {
-    sections.push([labels.log, logLines(frame.log, 4)]);
+    sections.push([labels.log, logLines(frame.log, 4, inner - 2)]);
   }
   const options = optionRows(frame, inner - 2, (text, isSelected) =>
     isSelected ? selected(fitPlain(` ▶ ${text}`, inner - 2)) : `   ${text}`,
   );
-  const tail = [...frame.details.map(detail => dim(`[${detail}]`)), ...(frame.waiting ? [accent(labels.next)] : [])];
-  if (options.length + tail.length > 0 || frame.prompt) {
-    sections.push([frame.prompt ?? labels.actions, [...options, ...tail]]);
+  const details = frame.details.map(detail => dim(`[${detail}]`));
+  if (frame.waiting) {
+    sections.push([
+      labels.message,
+      [...continueLines(frame, labels, inner - 2), ...(options.length > 0 ? ["", ...options] : []), ...details],
+    ]);
+  } else if (options.length + details.length > 0 || frame.prompt) {
+    // A short question titles the box; a long one goes inside it, wrapped, so none of it is cut
+    const fitsTitle = !frame.prompt || displayWidth(frame.prompt) <= inner - 6;
+    sections.push([
+      fitsTitle ? (frame.prompt ?? labels.actions) : labels.actions,
+      [...(fitsTitle ? [] : promptLines(frame.prompt ?? "", inner - 2)), ...options, ...details],
+    ]);
   }
 
   const header = `${style("1;30;46", ` ${labels.title} `)} ${frame.status.map(dim).join(dim(" · "))}`;
@@ -212,17 +271,18 @@ function minimal(frame: Frame, labels: LookLabels, width: number): string {
     lines.push(...frame.field.map(row => `  ${fieldLine(row, labels, nameWidth)}`), "");
   }
   if (frame.log.length > 0) {
-    lines.push(...logLines(frame.log, 4).map(line => `  ${line}`), "");
+    lines.push(...logLines(frame.log, 4, width - 2).map(line => `  ${line}`), "");
   }
-  if (frame.prompt) {
-    lines.push(`  ${bold(frame.prompt)}`);
+  if (frame.waiting) {
+    lines.push(...continueLines(frame, labels, width - 2).map(line => `  ${line}`), "");
+  } else if (frame.prompt) {
+    lines.push(...promptLines(frame.prompt, width - 2).map(line => `  ${line}`));
   }
   lines.push(
     ...optionRows(frame, width - 4, (text, isSelected) =>
       isSelected ? bold(accent(`  ❯ ${text}`)) : dim(`    ${text}`),
     ),
     ...frame.details.map(detail => dim(`  [${detail}]`)),
-    ...(frame.waiting ? [accent(`  ${labels.next}`)] : []),
     "",
     footerLine(frame.footer),
   );
@@ -248,12 +308,21 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
     ...rows.map(row => `${border("║")} ${fitStyled(row, inner - 2)} ${border("║")}`),
     border(`╚${"═".repeat(inner)}╝`),
   ];
-  const messages = [...logLines(frame.log, 2), ...(frame.prompt ? [bold(frame.prompt)] : [])];
-  if (messages.length > 0 || frame.waiting) {
-    lines.push(...box([...messages, ...(frame.waiting ? [accent(labels.next)] : [])]));
+  const last = frame.waiting
+    ? continueLines(frame, labels, inner - 2)
+    : promptLines(frame.prompt ?? "", inner - 2).filter(line => stripAnsi(line));
+  const messages = [...logLines(frame.log, 2, inner - 2), ...last];
+  if (messages.length > 0) {
+    lines.push(...box(messages));
   }
   if (frame.options.length > 0) {
-    const mark = (text: string, isSelected: boolean) => (isSelected ? selected(`▶${text}`) : ` ${text}`);
+    // Dimmed and unmarked while the game waits for Enter, as in `optionRows`
+    const mark = (text: string, isSelected: boolean) => {
+      if (frame.waiting) {
+        return dim(` ${text}`);
+      }
+      return isSelected ? selected(`▶${text}`) : ` ${text}`;
+    };
     // Four or fewer options sit in two columns, like the game's command box
     const rows =
       frame.options.length <= 4

@@ -81,6 +81,11 @@ const LABELS = {
     battle: "Battle",
     log: "Log",
     actions: "Choose",
+    message: "Message",
+    continueKeys: [
+      ["Enter", "continue"],
+      ["Q", "quit"],
+    ] as [string, string][],
     you: "You",
     foe: "Foe",
     next: "▼ Enter",
@@ -113,6 +118,11 @@ const LABELS = {
     battle: "전투",
     log: "기록",
     actions: "고르기",
+    message: "메시지",
+    continueKeys: [
+      ["Enter", "계속"],
+      ["Q", "끝내기"],
+    ] as [string, string][],
     you: "나",
     foe: "상대",
     next: "▼ Enter",
@@ -313,6 +323,12 @@ const buildFrame = (): Frame => {
   const screen = ui.getScreenText();
   const messageHandler = ui.getCurrentMessageHandler();
   const message = screen ? screen.message : labels.noText(UiMode[ui.mode]);
+  // The game waits for Enter only while the message box still has something to run on Enter: its
+  // `awaitingActionInput` flag alone stays set after the Enter has been used
+  const waiting =
+    ui.getHandler() === messageHandler && !!messageHandler["awaitingActionInput"] && !!messageHandler["onActionInput"];
+  // The message waiting for Enter is shown with ▼ Enter instead of as the newest log line
+  const moveToPrompt = waiting && message !== undefined && message === log.at(-1);
   return {
     status: battle ? [`${i18next.t("menu:wave")} ${battle.waveIndex}`, `₽${scene.money.toLocaleString()}`] : [],
     // shortcut: the HP bars are not described by `getScreenText` yet, so read them from the field directly
@@ -329,17 +345,17 @@ const buildFrame = (): Frame => {
           ? { status: getStatusEffectDescriptor(pokemon.status.effect) }
           : {}),
       })),
-    log: log.slice(-6),
-    ...(message && message !== log.at(-1) ? { prompt: message } : {}),
+    log: moveToPrompt ? log.slice(-7, -1) : log.slice(-6),
+    ...(message && (waiting || message !== log.at(-1)) ? { prompt: message } : {}),
     options: screen?.options ?? [],
     ...(screen?.cursor === undefined ? {} : { cursor: screen.cursor }),
     details: screen?.details ?? [],
-    waiting: ui.getHandler() === messageHandler && !!messageHandler["awaitingActionInput"],
+    waiting,
     footer:
       search === undefined
         ? notice
           ? { kind: "notice", text: notice }
-          : { kind: "keys", keys: labels.keys }
+          : { kind: "keys", keys: waiting ? labels.continueKeys : labels.keys }
         : { kind: "search", label: labels.search, query: search, keys: labels.searchKeys },
   };
 };

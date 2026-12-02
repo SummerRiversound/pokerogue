@@ -12,6 +12,7 @@ const labels: LookLabels = {
   title: "포켓로그",
   battle: "전투",
   log: "기록",
+  message: "메시지",
   actions: "행동",
   you: "나",
   foe: "상대",
@@ -53,6 +54,24 @@ describe("Terminal client - screen looks", () => {
       }
     });
 
+    it(`${look} puts ▼ Enter on the message to continue and highlights no option while waiting for Enter`, () => {
+      const waiting = { ...frame, waiting: true, prompt: "야생 구구는 쓰러졌다!" };
+      const lines = stripAnsi(renderLook(look, waiting, labels, 80)).split("\n");
+      expect(lines.some(line => line.includes("야생 구구는 쓰러졌다!") && line.includes(labels.next))).toBe(true);
+      expect(lines.join("\n")).not.toMatch(/[▶❯] ?싸운다/);
+    });
+
+    it(`${look} wraps a long message onto more lines instead of cutting it, keeping ▼ Enter on its last line`, () => {
+      const prompt =
+        "계속 잡거나 부화시켜서 선택할 수 있는 성별, 특성, 폼 등의 폭을 넓힐 수 있습니다. 개체값도 점점 누적되어 높아집니다!";
+      const lines = stripAnsi(renderLook(look, { ...frame, waiting: true, prompt }, labels, 60)).split("\n");
+      const text = lines.join(" ");
+      for (const word of prompt.split(" ")) {
+        expect(text).toContain(word);
+      }
+      expect(lines.find(line => line.includes(labels.next))).toContain("높아집니다!");
+    });
+
     it(`${look} shows every option, the field and the newest message`, () => {
       const text = stripAnsi(renderLook(look, frame, labels, 80));
       for (const expected of [...frame.options, "구구", "이상해씨", "효과는 굉장했다!", "19/22"]) {
@@ -60,6 +79,14 @@ describe("Terminal client - screen looks", () => {
       }
     });
   }
+
+  it("panels titles the box Message, not the choices, while waiting for Enter", () => {
+    const text = stripAnsi(
+      renderLook("panels", { ...frame, waiting: true, prompt: "야생 구구는 쓰러졌다!" }, labels, 80),
+    );
+    expect(text).toContain(`─ ${labels.message} `);
+    expect(text).not.toContain(`─ ${labels.actions} `);
+  });
 
   it("panels closes every boxed line at the same column", () => {
     const boxed = stripAnsi(renderLook("panels", frame, labels, 70))
