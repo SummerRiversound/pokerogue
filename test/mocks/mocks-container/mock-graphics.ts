@@ -67,6 +67,13 @@ export class MockGraphics implements MockGameObject {
     this.list = [];
   }
 
+  // Called by a real Phaser container when it lets go of this object
+  removedFromScene(): void {}
+
+  addToDisplayList(): this {
+    return this;
+  }
+
   setScale(_scale): this {
     return this;
   }

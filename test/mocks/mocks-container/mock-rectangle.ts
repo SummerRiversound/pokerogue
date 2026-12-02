@@ -49,6 +49,13 @@ export class MockRectangle implements MockGameObject {
     this.list = [];
   }
 
+  // Called by a real Phaser container when it lets go of this object
+  removedFromScene(): void {}
+
+  addToDisplayList(): this {
+    return this;
+  }
+
   add(obj: MockGameObject | MockGameObject[]): this {
     // Adds a child to this Game Object.
     this.list.push(...coerceArray(obj));

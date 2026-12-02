@@ -207,6 +207,13 @@ export class MockSprite implements MockGameObject {
     return this.phaserSprite.destroy();
   }
 
+  // Called by a real Phaser container when it lets go of this object
+  removedFromScene(): void {}
+
+  addToDisplayList(): this {
+    return this;
+  }
+
   setName(name: string): this {
     this.phaserSprite.setName(name);
     return this;
