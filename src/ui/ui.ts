@@ -343,7 +343,9 @@ export class UI extends Phaser.GameObjects.Container {
     }
     const from = cursor;
     const distances = texts.map(({ target, x, y }) => Math.hypot((target?.x ?? x) - from.x, (target?.y ?? y) - from.y));
-    return { options, cursor: distances.indexOf(Math.min(...distances)) };
+    const cursorIndex = distances.indexOf(Math.min(...distances));
+    // An object without a usable position leaves the distance unknown; say nothing rather than point anywhere
+    return cursorIndex === -1 ? { options } : { options, cursor: cursorIndex };
   }
 
   public processInfoButton(pressed: boolean) {

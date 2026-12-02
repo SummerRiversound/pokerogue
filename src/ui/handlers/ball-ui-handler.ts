@@ -6,7 +6,7 @@ import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
 import type { CommandPhase } from "#phases/command-phase";
 import { addTextObject, getTextStyleOptions } from "#ui/text";
-import { UiHandler } from "#ui/ui-handler";
+import { type ScreenText, UiHandler } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { fixedInt } from "#utils/common";
 import i18next from "i18next";
@@ -128,6 +128,11 @@ export class BallUiHandler extends UiHandler {
     }
 
     return success;
+  }
+
+  override getScreenText(): ScreenText {
+    const balls = Object.values(globalScene.pokeballCounts).map((count, pb) => `${getPokeballName(pb)} ×${count}`);
+    return { options: [...balls, i18next.t("commandUiHandler:ballCancel")], cursor: this.cursor };
   }
 
   updateCounts() {

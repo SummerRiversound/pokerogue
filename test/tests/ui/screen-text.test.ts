@@ -52,6 +52,29 @@ describe("UI - screen text", () => {
     game.scene.ui.processInput(Button.CANCEL);
   });
 
+  it("describes the ball menu with each ball's count and the cancel option", async () => {
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    game.scene.ui.processInput(Button.RIGHT);
+    game.scene.ui.processInput(Button.ACTION);
+    game.scene.ui.processInput(Button.DOWN);
+
+    expect(game.scene.ui.getScreenText()).toEqual({
+      message: "What will Pikachu do?",
+      options: ["Poké Ball ×5", "Great Ball ×0", "Ultra Ball ×0", "Rogue Ball ×0", "Master Ball ×0", "Cancel"],
+      cursor: 1,
+    });
+
+    game.scene.ui.processInput(Button.CANCEL);
+  });
+
+  it("describes an option menu such as the yes/no dialog with every option and the cursor", async () => {
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    await game.scene.ui.setMode(UiMode.CONFIRM, { yesHandler: () => {}, noHandler: () => {} });
+    game.scene.ui.processInput(Button.DOWN);
+
+    expect(game.scene.ui.getScreenText()).toEqual({ options: ["Yes", "No"], cursor: 1 });
+  });
+
   it("describes a battle message on one line before it finishes typing out", async () => {
     await game.classicMode.startBattle(SpeciesId.PIKACHU);
     // The test harness replaces `UI#showText` with a logger, so talk to the message box directly

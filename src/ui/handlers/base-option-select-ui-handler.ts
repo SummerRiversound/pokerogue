@@ -6,6 +6,7 @@ import type { OptionSelectItem, OptionSelectModeConfig, UIOptionSelectItem } fro
 import { MessageUiHandler } from "#ui/message-ui-handler";
 import { ScrollBar } from "#ui/scroll-bar";
 import { addBBCodeTextObject, getBBCodeFrag, getTextStyleOptions } from "#ui/text";
+import { type ScreenText, stripScreenTextFormatting } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { fixedInt } from "#utils/common";
 import type BBCodeText from "phaser4-rex-plugins/plugins/gameobjects/tagtext/bbcodetext/BBCodeText";
@@ -539,6 +540,15 @@ export abstract class BaseOptionSelectUiHandler<T extends OptionSelectItem> exte
     this.currentOption?.onHover?.();
 
     return true;
+  }
+
+  /** Lists every option, including those scrolled out of view, with the cursor counted from the first */
+  public override getScreenText(): ScreenText {
+    return {
+      ...super.getScreenText(),
+      options: this.options.map(option => stripScreenTextFormatting(option.displayLabel ?? option.label)),
+      cursor: this.cursor + this.scrollCursor,
+    };
   }
 
   public override clear(): void {
