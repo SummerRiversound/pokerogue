@@ -26,17 +26,18 @@ import { getStatusEffectDescriptor } from "#data/status-effect";
 import { Button } from "#enums/buttons";
 import { StatusEffect } from "#enums/status-effect";
 import { UiMode } from "#enums/ui-mode";
-import type { Pokemon } from "#field/pokemon";
 import { initializeGame } from "#init/init";
 import { SUPPORTED_LANGUAGE_ENTRIES } from "#system/supported-languages";
 import { GameWrapper } from "#test/framework/game-wrapper";
 import { MockImage } from "#test/mocks/mocks-container/mock-image";
 import { UI } from "#ui/ui";
 import fs from "node:fs";
+import { dirname, join } from "node:path";
 import i18next from "i18next";
 import Phaser from "phaser";
 import BBCodeText from "phaser4-rex-plugins/plugins/bbcodetext";
 import { findOption } from "./find-option";
+import { type Frame, LOOKS, type LookName, renderLook } from "./looks";
 
 // Taken before the stand-in text objects replace them with loggers
 const realShowText = UI.prototype.showText;
@@ -76,24 +77,68 @@ for (const [hangul, latin] of [
 /** Text the client draws itself, around what the game describes */
 const LABELS = {
   en: {
+    title: "PokéRogue",
+    battle: "Battle",
+    log: "Log",
+    actions: "Choose",
     you: "You",
     foe: "Foe",
     next: "▼ Enter",
     noText: (mode: string) => `(${mode} has no text yet)`,
-    help: "Arrows/WASD move · Enter/Z select · Esc/X back · / search · Q quit",
+    keys: [
+      ["↑↓←→", "move"],
+      ["Enter", "select"],
+      ["Esc", "back"],
+      ["/", "search"],
+      ["T", "look"],
+      ["Q", "quit"],
+    ] as [string, string][],
     search: "Search",
+    searchKeys: [
+      ["Enter", "next match"],
+      ["Esc", "stop"],
+    ] as [string, string][],
     notFound: (query: string) => `No match for "${query}"`,
     crashed: (message: string, logPath: string) => `The game stopped: ${message}\nDetails: ${logPath}`,
+    chooseLook: "Pick how the screen looks (T switches it later)",
+    looks: {
+      panels: "Panels — bordered sections for the battle, the log and the choices",
+      minimal: "Minimal — no borders, only colour, weight and dimming",
+      classic: "Classic — the field on top, message and command boxes below, like the game",
+    } satisfies Record<LookName, string>,
+    loading: "Starting the game…",
   },
   ko: {
+    title: "포켓로그",
+    battle: "전투",
+    log: "기록",
+    actions: "고르기",
     you: "나",
     foe: "상대",
     next: "▼ Enter",
     noText: (mode: string) => `(${mode} 화면은 아직 글자로 볼 수 없어요)`,
-    help: "방향키/WASD 이동 · Enter/Z 선택 · Esc/X 뒤로 · / 검색 · Q 끝내기",
+    keys: [
+      ["↑↓←→", "이동"],
+      ["Enter", "선택"],
+      ["Esc", "뒤로"],
+      ["/", "검색"],
+      ["T", "모양"],
+      ["Q", "끝내기"],
+    ] as [string, string][],
     search: "검색",
+    searchKeys: [
+      ["Enter", "다음 결과"],
+      ["Esc", "그만"],
+    ] as [string, string][],
     notFound: (query: string) => `"${query}"에 맞는 항목이 없어요`,
     crashed: (message: string, logPath: string) => `게임이 멈췄어요: ${message}\n자세한 기록: ${logPath}`,
+    chooseLook: "화면 모양을 골라 주세요 (나중에 T 키로 바꿀 수 있어요)",
+    looks: {
+      panels: "칸 나누기형 — 전투·기록·고르기를 테두리 칸으로 나눠요",
+      minimal: "강조형 — 테두리 없이 색과 굵기로만 나눠요",
+      classic: "게임 상자형 — 원작처럼 위에 포켓몬, 아래에 메시지·명령 상자",
+    } satisfies Record<LookName, string>,
+    loading: "게임을 준비하고 있어요…",
   },
 };
 
@@ -113,16 +158,6 @@ function pickLanguage(): string {
   return wanted in SUPPORTED_LANGUAGE_ENTRIES ? wanted : "en";
 }
 
-// shortcut: the HP bars are not described by `getScreenText` yet, so read them from the field directly
-function describePokemon(pokemon: Pokemon, sideLabels: (typeof LABELS)["en"]): string {
-  const side = pokemon.isPlayer() ? sideLabels.you : sideLabels.foe;
-  const status =
-    pokemon.status && pokemon.status.effect !== StatusEffect.NONE
-      ? ` [${getStatusEffectDescriptor(pokemon.status.effect)}]`
-      : "";
-  return `${side} ${pokemon.getNameToRender()} Lv.${pokemon.level}  HP ${pokemon.hp}/${pokemon.getMaxHp()}${status}`;
-}
-
 function cleanMessage(text: string): string {
   return text
     .replace(/@\w\{.*?\}/g, "")
@@ -134,6 +169,108 @@ function cleanMessage(text: string): string {
 const language = pickLanguage();
 await i18next.changeLanguage(language);
 const labels = language === "ko" ? LABELS.ko : LABELS.en;
+
+// Play on the terminal's alternate screen with the cursor hidden, and give the screen back however the game ends
+const restoreTerminal = () => {
+  if (process.stdout.isTTY) {
+    process.stdout.write("\u001b[?25h\u001b[?1049l");
+  }
+  if (process.stdin.isTTY) {
+    process.stdin.setRawMode(false);
+  }
+};
+if (process.stdout.isTTY) {
+  process.stdout.write("\u001b[?1049h\u001b[?25l");
+}
+const screenWidth = () => Math.min(process.stdout.columns || 80, 100);
+
+// The look: POKEROGUE_TERM_LOOK, else the one picked before, else asked for on a terminal (panels otherwise)
+const configPath = join(dirname(errorLog), "config.json");
+const readConfig = (): { look?: unknown } => {
+  try {
+    return JSON.parse(fs.readFileSync(configPath, "utf8"));
+  } catch {
+    return {};
+  }
+};
+const saveLook = (picked: LookName) => fs.writeFileSync(configPath, JSON.stringify({ ...readConfig(), look: picked }));
+const isLook = (value: unknown): value is LookName => LOOKS.includes(value as LookName);
+const lookFromEnv = process.env.POKEROGUE_TERM_LOOK;
+const savedLook = readConfig().look;
+let look: LookName = isLook(lookFromEnv) ? lookFromEnv : isLook(savedLook) ? savedLook : "panels";
+if (
+  process.stdin.isTTY
+  && process.stdout.isTTY
+  && !process.env.POKEROGUE_TERM_INPUT
+  && !isLook(lookFromEnv)
+  && !isLook(savedLook)
+) {
+  look = await chooseLook();
+  saveLook(look);
+}
+
+/** Ask which look to play in, showing a sample screen in the highlighted look */
+async function chooseLook(): Promise<LookName> {
+  const sample: Frame =
+    language === "ko"
+      ? {
+          status: ["웨이브 3", "₽1,240"],
+          field: [
+            { foe: true, name: "구구", level: 3, hp: 6, maxHp: 14 },
+            { foe: false, name: "이상해씨", level: 6, hp: 19, maxHp: 22 },
+          ],
+          log: ["야생 구구의 모래뿌리기!", "이상해씨의 덩굴채찍! 효과는 굉장했다!"],
+          prompt: "이상해씨는 무엇을 할까?",
+          options: ["싸운다", "볼", "포켓몬", "도망간다"],
+          cursor: 0,
+          details: [],
+          waiting: false,
+          footer: { kind: "keys", keys: labels.keys },
+        }
+      : {
+          status: ["Wave 3", "₽1,240"],
+          field: [
+            { foe: true, name: "Pidgey", level: 3, hp: 6, maxHp: 14 },
+            { foe: false, name: "Bulbasaur", level: 6, hp: 19, maxHp: 22 },
+          ],
+          log: ["The wild Pidgey used Sand Attack!", "Bulbasaur used Vine Whip! It's super effective!"],
+          prompt: "What will Bulbasaur do?",
+          options: ["Fight", "Ball", "Pokémon", "Run"],
+          cursor: 0,
+          details: [],
+          waiting: false,
+          footer: { kind: "keys", keys: labels.keys },
+        };
+  let picked = 0;
+  const drawChooser = () => {
+    const choices = LOOKS.map((name, i) =>
+      i === picked ? `\u001b[1;97;44m ▶ ${labels.looks[name]} \u001b[0m` : `   ${labels.looks[name]}`,
+    );
+    const preview = renderLook(LOOKS[picked], sample, labels, screenWidth());
+    process.stdout.write(
+      `\u001b[2J\u001b[H\u001b[1m${labels.chooseLook}\u001b[0m\n\n${choices.join("\n")}\n\n${preview}\n`,
+    );
+  };
+  drawChooser();
+  process.stdin.setRawMode(true);
+  return new Promise(resolve => {
+    const onKey = (data: Buffer) => {
+      const action = KEYS[data.toString()];
+      if (action === Button.UP || action === Button.DOWN) {
+        picked = (picked + (action === Button.DOWN ? 1 : LOOKS.length - 1)) % LOOKS.length;
+        drawChooser();
+      } else if (action === Button.ACTION) {
+        process.stdin.off("data", onKey);
+        process.stdout.write(`\u001b[2J\u001b[H${labels.loading}\n`);
+        resolve(LOOKS[picked]);
+      } else if (action === "quit") {
+        restoreTerminal();
+        process.exit(0);
+      }
+    };
+    process.stdin.on("data", onKey);
+  });
+}
 
 await initializeGame();
 // Animations are never seen here, and some (stat changes) need renderer features the stand-ins lack
@@ -170,32 +307,72 @@ const scene = new BattleScene();
 await wrapper.setScene(scene);
 const ui = scene.ui;
 
-const render = (): string => {
-  const lines = scene.getField(true).map(pokemon => describePokemon(pokemon, labels));
-  lines.push("", ...log.slice(-6).map(message => `  ${message}`), "");
+/** Gather what the screen shows right now, before any look is applied */
+const buildFrame = (): Frame => {
+  const battle = scene.currentBattle;
   const screen = ui.getScreenText();
-  if (screen) {
-    if (screen.message && screen.message !== log.at(-1)) {
-      lines.push(screen.message);
-    }
-    // Long lists (hundreds of starters) show only the rows around the cursor
-    // A screen without a cursor is something to read (a summary), so it is shown whole
-    const options = screen.options ?? [];
-    const pageSize = screen.cursor === undefined ? options.length : 15;
-    const first = Math.max(0, Math.min((screen.cursor ?? 0) - 7, options.length - pageSize));
-    const shown = options.slice(first, first + pageSize);
-    lines.push(...(first > 0 ? ["  …"] : []));
-    shown.forEach((option, i) => lines.push(`${first + i === screen.cursor ? ">" : " "} ${option}`));
-    lines.push(...(first + shown.length < options.length ? ["  …"] : []));
-    lines.push(...(screen.details ?? []).map(detail => `  [${detail}]`));
-  } else {
-    lines.push(labels.noText(UiMode[ui.mode]));
-  }
   const messageHandler = ui.getCurrentMessageHandler();
-  if (ui.getHandler() === messageHandler && messageHandler["awaitingActionInput"]) {
-    lines.push(labels.next);
+  const message = screen ? screen.message : labels.noText(UiMode[ui.mode]);
+  return {
+    status: battle ? [`${i18next.t("menu:wave")} ${battle.waveIndex}`, `₽${scene.money.toLocaleString()}`] : [],
+    // shortcut: the HP bars are not described by `getScreenText` yet, so read them from the field directly
+    // Foes first, as the game places them above your side
+    field: [...scene.getField(true)]
+      .sort((a, b) => Number(a.isPlayer()) - Number(b.isPlayer()))
+      .map(pokemon => ({
+        foe: !pokemon.isPlayer(),
+        name: pokemon.getNameToRender(),
+        level: pokemon.level,
+        hp: pokemon.hp,
+        maxHp: pokemon.getMaxHp(),
+        ...(pokemon.status && pokemon.status.effect !== StatusEffect.NONE
+          ? { status: getStatusEffectDescriptor(pokemon.status.effect) }
+          : {}),
+      })),
+    log: log.slice(-6),
+    ...(message && message !== log.at(-1) ? { prompt: message } : {}),
+    options: screen?.options ?? [],
+    ...(screen?.cursor === undefined ? {} : { cursor: screen.cursor }),
+    details: screen?.details ?? [],
+    waiting: ui.getHandler() === messageHandler && !!messageHandler["awaitingActionInput"],
+    footer:
+      search === undefined
+        ? notice
+          ? { kind: "notice", text: notice }
+          : { kind: "keys", keys: labels.keys }
+        : { kind: "search", label: labels.search, query: search, keys: labels.searchKeys },
+  };
+};
+
+/** The screen as plain text, without colour: for output written to a file, and what input scripts wait for */
+const render = (): string => {
+  const frame = buildFrame();
+  const lines = frame.field.map(
+    row =>
+      `${row.foe ? labels.foe : labels.you} ${row.name} Lv.${row.level}  HP ${row.hp}/${row.maxHp}`
+      + (row.status ? ` [${row.status}]` : ""),
+  );
+  lines.push("", ...frame.log.map(message => `  ${message}`), "");
+  if (frame.prompt) {
+    lines.push(frame.prompt);
   }
-  lines.push("", search === undefined ? (notice ?? labels.help) : `${labels.search}: ${search}█`);
+  // Long lists (hundreds of starters) show only the rows around the cursor; a screen without one is shown whole
+  const pageSize = frame.cursor === undefined ? frame.options.length : 15;
+  const first = Math.max(0, Math.min((frame.cursor ?? 0) - 7, frame.options.length - pageSize));
+  const shown = frame.options.slice(first, first + pageSize);
+  lines.push(...(first > 0 ? ["  …"] : []));
+  shown.forEach((option, i) => lines.push(`${first + i === frame.cursor ? ">" : " "} ${option}`));
+  lines.push(...(first + shown.length < frame.options.length ? ["  …"] : []));
+  lines.push(...frame.details.map(detail => `  [${detail}]`), ...(frame.waiting ? [labels.next] : []));
+  const { footer } = frame;
+  lines.push(
+    "",
+    footer.kind === "notice"
+      ? footer.text
+      : footer.kind === "search"
+        ? `${footer.label}: ${footer.query}█`
+        : footer.keys.map(([key, does]) => `${key} ${does}`).join(" · "),
+  );
   return lines.join("\n");
 };
 
@@ -255,11 +432,23 @@ const typeSearch = (key: string, query: string): void => {
 const press = (key: string): boolean => {
   notice = undefined;
   if (search !== undefined) {
-    typeSearch(key, search);
+    // An input method can send its last syllable and Enter together ("이\r"), so take typed input a character
+    // at a time; escape sequences (arrows) stay whole
+    for (const char of key.startsWith("\u001b") ? [key] : Array.from(key)) {
+      if (search !== undefined) {
+        typeSearch(char, search);
+      }
+    }
     return true;
   }
   if (key === "/") {
     search = "";
+    return true;
+  }
+  // T (ㅅ with a Korean input method) switches to the next look and remembers it
+  if (key === "t" || key === "T" || key === "ㅅ") {
+    look = LOOKS[(LOOKS.indexOf(look) + 1) % LOOKS.length];
+    saveLook(look);
     return true;
   }
   const action = KEYS[key];
@@ -281,26 +470,14 @@ const draw = () => {
     log.length = 0;
   }
   lastMode = ui.mode;
-  const frame = render();
+  // Output written to a file keeps every frame, without colour, so the run can be read back afterwards
+  const frame = process.stdout.isTTY ? renderLook(look, buildFrame(), labels, screenWidth()) : render();
   if (frame !== last) {
     last = frame;
-    // Output written to a file keeps every frame so the run can be read back afterwards
     process.stdout.write(process.stdout.isTTY ? `\u001b[2J\u001b[H${frame}\n` : `\n----------\n${frame}\n`);
   }
 };
 
-// Play on the terminal's alternate screen with the cursor hidden, and give the screen back however the game ends
-const restoreTerminal = () => {
-  if (process.stdout.isTTY) {
-    process.stdout.write("\u001b[?25h\u001b[?1049l");
-  }
-  if (process.stdin.isTTY) {
-    process.stdin.setRawMode(false);
-  }
-};
-if (process.stdout.isTTY) {
-  process.stdout.write("\u001b[?1049h\u001b[?25l");
-}
 const crash = (error: unknown) => {
   console.error(error instanceof Error ? error.stack : String(error));
   restoreTerminal();
