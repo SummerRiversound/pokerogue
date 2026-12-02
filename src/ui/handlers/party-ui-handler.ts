@@ -33,6 +33,7 @@ import { MessageUiHandler } from "#ui/message-ui-handler";
 import { MoveInfoOverlay } from "#ui/move-info-overlay";
 import { PokemonIconAnimHelper } from "#ui/pokemon-icon-anim-helper";
 import { addBBCodeTextObject, addTextObject, getTextColor } from "#ui/text";
+import { type ScreenText, stripScreenTextFormatting } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { applyChallenges } from "#utils/challenge-utils";
 import { BooleanHolder, getLocalizedSpriteKey, randInt } from "#utils/common";
@@ -1968,6 +1969,42 @@ export class PartyUiHandler extends MessageUiHandler {
       this.optionsCursorObj.destroy();
     }
     this.optionsCursorObj = null;
+  }
+
+  /**
+   * Lists each party member's row as shown (name, level, HP...) then Cancel (and the discard toggle when shown),
+   * or, once a member is picked, that member's menu.
+   */
+  override getScreenText(): ScreenText {
+    // Typed loosely: the rows hold real Phaser objects in the game and lighter stand-ins in tests
+    const isShownText = (obj: any): boolean =>
+      typeof obj.text === "string" && obj.visible !== false && !this.optionPrefixes.includes(obj);
+    // A row nests its texts in containers of its own, so collect them all the way down
+    const textsIn = (obj: any): string[] =>
+      obj.visible === false
+        ? []
+        : isShownText(obj)
+          ? [stripScreenTextFormatting(obj.text)]
+          : (obj.list ?? []).flatMap(textsIn);
+    const rowText = (container: Phaser.GameObjects.Container) => textsIn(container).filter(Boolean).join(" ");
+
+    if (this.optionsMode) {
+      // Options are added bottom-up, so order them as they appear, top to bottom
+      const options = this.optionsContainer.list
+        .filter(isShownText)
+        .sort((a: any, b: any) => a.y - b.y)
+        .map((text: any) => stripScreenTextFormatting(text.text));
+      return { ...super.getScreenText(), options, cursor: this.optionsCursor };
+    }
+
+    const buttons = [
+      this.partyCancelButton,
+      ...(this.partyDiscardModeButton.visible ? [this.partyDiscardModeButton] : []),
+    ];
+    const options = [...this.partySlots, ...buttons].map(rowText);
+    // The cursor counts six member slots, then Cancel at 6 and the discard toggle at 7
+    const cursor = this.cursor < 6 ? this.cursor : this.partySlots.length + this.cursor - 6;
+    return { ...super.getScreenText(), options, cursor };
   }
 
   clear() {

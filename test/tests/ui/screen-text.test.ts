@@ -1,9 +1,13 @@
+import { speciesDataRegistry } from "#app/global-species-data-registry";
 import { AbilityId } from "#enums/ability-id";
 import { Button } from "#enums/buttons";
+import { GameModes } from "#enums/game-modes";
 import { MoveId } from "#enums/move-id";
 import { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
+import type { TitlePhase } from "#phases/title-phase";
 import { GameManager } from "#test/framework/game-manager";
+import type { StarterSelectUiHandler } from "#ui/starter-select-ui-handler";
 import Phaser from "phaser";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -67,6 +71,51 @@ describe("UI - screen text", () => {
     });
 
     game.scene.ui.processInput(Button.CANCEL);
+  });
+
+  it("describes the starter grid by name, then Start and Random, with the cursor on the highlighted starter", async () => {
+    await game.runToTitle();
+    game.onNextPrompt("TitlePhase", UiMode.TITLE, () => {
+      const titlePhase = game.scene.phaseManager.getCurrentPhase() as TitlePhase;
+      titlePhase.gameMode = GameModes.CLASSIC;
+      titlePhase.end();
+    });
+    await game.phaseInterceptor.to("SelectStarterPhase");
+    const handler = game.scene.ui.getHandler() as StarterSelectUiHandler;
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.STARTER_SELECT));
+
+    const first = game.scene.ui.getScreenText();
+    const starterId = handler["filteredStarterIds"][first?.cursor ?? -1];
+    expect(first?.options?.[first.cursor ?? -1]).toMatch(
+      new RegExp(`^${speciesDataRegistry.getSpecies(starterId).name} `),
+    );
+    expect(first?.options?.slice(-2)).toEqual(["Start", "Random"]);
+
+    game.scene.ui.processInput(Button.RIGHT);
+    expect(game.scene.ui.getScreenText()?.cursor).toBe((first?.cursor ?? -1) + 1);
+  });
+
+  it("describes the party as each member's row then Cancel, and a member's menu once one is picked", async () => {
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    game.scene.ui.processInput(Button.DOWN);
+    game.scene.ui.processInput(Button.ACTION);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.PARTY));
+
+    const party = game.scene.ui.getScreenText();
+    expect(party?.message).toBe("Choose a Pokémon.");
+    expect(party?.options?.[party.cursor ?? -1]).toMatch(/^Pikachu /);
+    expect(party?.options?.at(-1)).toBe("Cancel");
+
+    game.scene.ui.processInput(Button.ACTION);
+    const menu = game.scene.ui.getScreenText();
+    expect(menu?.message).toBe("Do what with this Pokémon?");
+    expect(menu?.options).toContain("Summary");
+    expect(menu?.options?.at(-1)).toBe("Cancel");
+    game.scene.ui.processInput(Button.CANCEL);
+
+    // Going back is asynchronous; finishing it inside the next test's scene reset crashes the command menu
+    game.scene.ui.processInput(Button.CANCEL);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.COMMAND));
   });
 
   it("describes an option menu such as the yes/no dialog with every option and the cursor", async () => {

@@ -340,7 +340,8 @@ export abstract class MessageUiHandler extends AwaitableUiHandler {
     this.pendingPrompt = false;
   }
 
-  override getScreenText(): ScreenText {
+  // Subclasses that draw their own screen may have nothing to describe yet
+  override getScreenText(): ScreenText | undefined {
     const message = stripScreenTextFormatting(this.fullText);
     return message ? { message } : {};
   }

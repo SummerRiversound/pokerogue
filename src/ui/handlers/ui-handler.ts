@@ -15,6 +15,8 @@ export interface ScreenText {
   options?: string[];
   /** Index into {@linkcode options} of the highlighted option */
   cursor?: number;
+  /** Other text shown beside the options, such as what has been chosen so far */
+  details?: string[];
 }
 
 /**

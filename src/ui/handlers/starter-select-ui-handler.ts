@@ -83,6 +83,7 @@ import {
 } from "#ui/starter-select-ui-utils";
 import { StarterSummary } from "#ui/starter-summary";
 import { addTextObject, getTextColor } from "#ui/text";
+import type { ScreenText } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { checkStarterValidForChallenge } from "#utils/challenge-utils";
 import { argbFromRgba, rgbHexToRgba } from "#utils/color-utils";
@@ -2103,6 +2104,41 @@ export class StarterSelectUiHandler extends MessageUiHandler {
       },
     });
     ui.setModeWithoutClear(UiMode.OPTION_SELECT, { options });
+  }
+
+  /**
+   * Lists every starter the filters let through (name and cost; `-` for one not caught yet, shown as a silhouette),
+   * then Start and Random, with the chosen party and its total cost as details.
+   * The filter bar has no description of its own yet.
+   */
+  public override getScreenText(): ScreenText | undefined {
+    if (this.filterMode) {
+      return;
+    }
+    const nameOf = (starterId: StarterSpeciesId) => speciesDataRegistry.getSpecies(starterId).name;
+    const starters = this.filteredStarterIds.map(starterId =>
+      getStarterData(starterId).dexEntry.caughtAttr
+        ? `${nameOf(starterId)} ${globalScene.gameData.getSpeciesStarterValue(starterId)}`
+        : "-",
+    );
+    const options = [...starters, i18next.t("common:start"), i18next.t("starterSelectUiHandler:randomize")];
+
+    let cursor: number | undefined = this.scrollCursor * COLUMNS + this.cursor;
+    if (this.partyCursorObj.visible) {
+      const partyIndex = this.filteredStarterIds.indexOf(this.partyStarterIds[this.partyIconsCursorIndex]);
+      cursor = partyIndex === -1 ? undefined : partyIndex;
+    } else if (this.startCursorObj.visible) {
+      cursor = starters.length;
+    } else if (this.randomCursorObj.visible) {
+      cursor = starters.length + 1;
+    }
+
+    return {
+      ...super.getScreenText(),
+      options,
+      ...(cursor === undefined ? {} : { cursor }),
+      details: [this.partyStarterIds.map(nameOf).join(", "), this.valueLimitLabel.text].filter(Boolean),
+    };
   }
 
   public override processInput(button: Button): boolean {
