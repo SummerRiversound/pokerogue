@@ -1,0 +1,277 @@
+/*
+ * The three looks the terminal client can draw a screen in, from one description of the screen.
+ * Colours stay within the 16 standard terminal colours so any terminal theme shows them.
+ */
+
+/** One Pokémon on the field */
+export interface FieldRow {
+  foe: boolean;
+  name: string;
+  level: number;
+  hp: number;
+  maxHp: number;
+  status?: string;
+}
+
+/** What the bottom line shows: key help, the search being typed, or a one-off notice */
+export type Footer =
+  | { kind: "keys"; keys: [key: string, does: string][] }
+  | { kind: "search"; label: string; query: string; keys: [key: string, does: string][] }
+  | { kind: "notice"; text: string };
+
+/** Everything one screen shows, before it is given a look */
+export interface Frame {
+  /** Facts for the top line (mode, wave, money) */
+  status: string[];
+  field: FieldRow[];
+  /** Recent messages, oldest first */
+  log: string[];
+  /** The question the options answer, when it is not already the newest message */
+  prompt?: string;
+  options: string[];
+  cursor?: number;
+  details: string[];
+  /** Whether the game waits for Enter to go on */
+  waiting: boolean;
+  footer: Footer;
+}
+
+/** Words the looks draw themselves, in the game's language */
+export interface LookLabels {
+  title: string;
+  battle: string;
+  log: string;
+  actions: string;
+  you: string;
+  foe: string;
+  next: string;
+}
+
+export const LOOKS = ["panels", "minimal", "classic"] as const;
+export type LookName = (typeof LOOKS)[number];
+
+const ESC = "\u001b[";
+const style = (codes: string, text: string) => `${ESC}${codes}m${text}${ESC}0m`;
+const COLOUR_CODE = new RegExp(`${"\u001b"}\\[[0-9;?]*[A-Za-z]`, "g");
+
+/** @returns The text without colour codes */
+export const stripAnsi = (text: string): string => text.replace(COLOUR_CODE, "");
+const bold = (text: string) => style("1", text);
+const dim = (text: string) => style("2", text);
+const accent = (text: string) => style("36", text);
+const border = (text: string) => style("90", text);
+/** The highlighted row: white on blue, readable on light and dark themes alike */
+const selected = (text: string) => style("1;97;44", text);
+const keyCap = (text: string) => style("30;47", ` ${text} `);
+
+const isWide = (code: number) =>
+  (code >= 0x1100 && code <= 0x115f)
+  || (code >= 0x2e80 && code <= 0xa4cf)
+  || (code >= 0xac00 && code <= 0xd7a3)
+  || (code >= 0xf900 && code <= 0xfaff)
+  || (code >= 0xfe30 && code <= 0xfe4f)
+  || (code >= 0xff00 && code <= 0xff60)
+  || (code >= 0xffe0 && code <= 0xffe6)
+  || (code >= 0x1f300 && code <= 0x1faff);
+
+/** @returns How many terminal columns the text takes: wide (Korean, CJK) characters count two, colour codes none */
+export function displayWidth(text: string): number {
+  let width = 0;
+  for (const char of stripAnsi(text)) {
+    width += isWide(char.codePointAt(0) ?? 0) ? 2 : 1;
+  }
+  return width;
+}
+
+/** Cut plain text to fit `width` columns, ending with `…` when cut */
+function cut(text: string, width: number): string {
+  if (displayWidth(text) <= width) {
+    return text;
+  }
+  let out = "";
+  for (const char of text) {
+    if (displayWidth(`${out + char}…`) > width) {
+      break;
+    }
+    out += char;
+  }
+  return `${out}…`;
+}
+
+/** Fit plain text to exactly `width` columns, cutting or padding with spaces */
+const fitPlain = (text: string, width: number) => {
+  const shown = cut(text, width);
+  return shown + " ".repeat(Math.max(0, width - displayWidth(shown)));
+};
+
+/** HP as a 10-cell bar, coloured as the game colours it: green above half, yellow above a quarter, red below */
+function hpBar(hp: number, maxHp: number): { bar: string; numbers: string } {
+  const ratio = maxHp > 0 ? hp / maxHp : 0;
+  const filled = Math.min(10, Math.max(0, Math.ceil(ratio * 10)));
+  const color = ratio > 0.5 ? "32" : ratio > 0.25 ? "33" : "31";
+  return {
+    bar: style(color, "█".repeat(filled)) + dim("░".repeat(10 - filled)),
+    numbers: style(color, `${hp}/${maxHp}`),
+  };
+}
+
+const fieldLine = (row: FieldRow, labels: LookLabels, nameWidth: number) => {
+  const { bar, numbers } = hpBar(row.hp, row.maxHp);
+  const side = dim(fitPlain(row.foe ? labels.foe : labels.you, 4));
+  const status = row.status ? ` ${style("35", row.status)}` : "";
+  return `${side} ${bold(fitPlain(row.name, nameWidth))} Lv.${row.level}  ${bar} ${numbers}${status}`;
+};
+
+/** The options near the cursor (all of them when there is no cursor), as [index, text] pairs plus gap markers */
+function visibleOptions(frame: Frame, rows = 15): (number | "gap")[] {
+  const count = frame.options.length;
+  const size = frame.cursor === undefined ? count : Math.min(rows, count);
+  const first = Math.max(0, Math.min((frame.cursor ?? 0) - Math.floor(size / 2), count - size));
+  const shown = Array.from({ length: size }, (_, i) => first + i);
+  return [...(first > 0 ? ["gap" as const] : []), ...shown, ...(first + size < count ? ["gap" as const] : [])];
+}
+
+const footerLine = (footer: Footer) => {
+  if (footer.kind === "notice") {
+    return style("33", footer.text);
+  }
+  const keys = footer.keys.map(([key, does]) => `${keyCap(key)} ${does}`).join("  ");
+  return footer.kind === "search" ? `${accent(`${footer.label}:`)} ${footer.query}█  ${keys}` : keys;
+};
+
+/** Older messages dim, the newest one plain */
+const logLines = (log: string[], count: number) =>
+  log.slice(-count).map((message, i, shown) => (i === shown.length - 1 ? message : dim(message)));
+
+/** Lay out lines as one bordered box section, each line padded so the right border lines up */
+function boxRows(lines: string[], inner: number): string[] {
+  return lines.map(line => `${border("│")} ${fitStyled(line, inner - 2)} ${border("│")}`);
+}
+
+/** `fit` for text that already carries colour codes: pads by display width, cuts the plain text when too long */
+function fitStyled(text: string, width: number): string {
+  const plainWidth = displayWidth(text);
+  if (plainWidth <= width) {
+    return text + " ".repeat(width - plainWidth);
+  }
+  return fitPlain(stripAnsi(text), width);
+}
+
+/** A border line `left ─ title ───── right`, exactly `inner + 2` columns wide */
+const rule = (left: string, title: string | undefined, right: string, inner: number) => {
+  if (!title) {
+    return border(`${left}${"─".repeat(inner)}${right}`);
+  }
+  const shown = cut(title, inner - 4);
+  const fill = "─".repeat(Math.max(0, inner - 3 - displayWidth(shown)));
+  return `${border(`${left}─ `)}${bold(shown)} ${border(`${fill}${right}`)}`;
+};
+
+function optionRows(frame: Frame, width: number, mark: (text: string, isSelected: boolean) => string): string[] {
+  return visibleOptions(frame).map(entry =>
+    entry === "gap" ? dim(fitPlain("  …", width)) : mark(frame.options[entry], entry === frame.cursor),
+  );
+}
+
+/** A: lazygit/k9s-like bordered sections for the field, the log and the options */
+function panels(frame: Frame, labels: LookLabels, width: number): string {
+  const inner = width - 2;
+  const nameWidth = Math.min(12, Math.max(...frame.field.map(row => displayWidth(row.name)), 4));
+  const sections: [string | undefined, string[]][] = [];
+  if (frame.field.length > 0) {
+    sections.push([labels.battle, frame.field.map(row => fieldLine(row, labels, nameWidth))]);
+  }
+  if (frame.log.length > 0) {
+    sections.push([labels.log, logLines(frame.log, 4)]);
+  }
+  const options = optionRows(frame, inner - 2, (text, isSelected) =>
+    isSelected ? selected(fitPlain(` ▶ ${text}`, inner - 2)) : `   ${text}`,
+  );
+  const tail = [...frame.details.map(detail => dim(`[${detail}]`)), ...(frame.waiting ? [accent(labels.next)] : [])];
+  if (options.length + tail.length > 0 || frame.prompt) {
+    sections.push([frame.prompt ?? labels.actions, [...options, ...tail]]);
+  }
+
+  const header = `${style("1;30;46", ` ${labels.title} `)} ${frame.status.map(dim).join(dim(" · "))}`;
+  const lines = [fitStyled(header, width)];
+  sections.forEach(([title, rows], i) => {
+    lines.push(rule(i === 0 ? "┌" : "├", title, i === 0 ? "┐" : "┤", inner), ...boxRows(rows, inner));
+  });
+  if (sections.length > 0) {
+    lines.push(border(`└${"─".repeat(inner)}┘`));
+  }
+  lines.push(fitStyled(footerLine(frame.footer), width));
+  return lines.join("\n");
+}
+
+/** B: Charm-like, no borders, only weight, colour and dimming */
+function minimal(frame: Frame, labels: LookLabels, width: number): string {
+  const nameWidth = Math.min(12, Math.max(...frame.field.map(row => displayWidth(row.name)), 4));
+  const lines = [`${bold(accent(labels.title))} ${dim(frame.status.join(" · "))}`, ""];
+  if (frame.field.length > 0) {
+    lines.push(...frame.field.map(row => `  ${fieldLine(row, labels, nameWidth)}`), "");
+  }
+  if (frame.log.length > 0) {
+    lines.push(...logLines(frame.log, 4).map(line => `  ${line}`), "");
+  }
+  if (frame.prompt) {
+    lines.push(`  ${bold(frame.prompt)}`);
+  }
+  lines.push(
+    ...optionRows(frame, width - 4, (text, isSelected) =>
+      isSelected ? bold(accent(`  ❯ ${text}`)) : dim(`    ${text}`),
+    ),
+    ...frame.details.map(detail => dim(`  [${detail}]`)),
+    ...(frame.waiting ? [accent(`  ${labels.next}`)] : []),
+    "",
+    footerLine(frame.footer),
+  );
+  return lines.map(line => fitStyled(line, width).trimEnd()).join("\n");
+}
+
+/** C: like the original game, the field on top and double-line boxes for the message and the options */
+function classic(frame: Frame, labels: LookLabels, width: number): string {
+  const inner = width - 2;
+  const lines: string[] = [];
+  for (const row of frame.field) {
+    const { bar, numbers } = hpBar(row.hp, row.maxHp);
+    const nameLine = `${bold(row.name)} ${dim(`Lv.${row.level}`)}${row.status ? ` ${style("35", row.status)}` : ""}`;
+    const hpLine = `${dim("HP")} ${bar} ${numbers}`;
+    // Foes stand on the right, as on the game's field
+    const indent = row.foe ? " ".repeat(Math.max(0, width - 24 - displayWidth(row.name))) : "  ";
+    lines.push(indent + nameLine, indent + hpLine);
+  }
+  lines.push(dim(` ${[labels.title, ...frame.status].join(" · ")}`));
+
+  const box = (rows: string[]) => [
+    border(`╔${"═".repeat(inner)}╗`),
+    ...rows.map(row => `${border("║")} ${fitStyled(row, inner - 2)} ${border("║")}`),
+    border(`╚${"═".repeat(inner)}╝`),
+  ];
+  const messages = [...logLines(frame.log, 2), ...(frame.prompt ? [bold(frame.prompt)] : [])];
+  if (messages.length > 0 || frame.waiting) {
+    lines.push(...box([...messages, ...(frame.waiting ? [accent(labels.next)] : [])]));
+  }
+  if (frame.options.length > 0) {
+    const mark = (text: string, isSelected: boolean) => (isSelected ? selected(`▶${text}`) : ` ${text}`);
+    // Four or fewer options sit in two columns, like the game's command box
+    const rows =
+      frame.options.length <= 4
+        ? Array.from({ length: Math.ceil(frame.options.length / 2) }, (_, r) =>
+            [0, 1]
+              .map(c => r * 2 + c)
+              .filter(i => i < frame.options.length)
+              .map(i => fitStyled(mark(frame.options[i], i === frame.cursor), Math.floor((inner - 2) / 2)))
+              .join(""),
+          )
+        : optionRows(frame, inner - 2, mark);
+    lines.push(...box([...rows, ...frame.details.map(detail => dim(`[${detail}]`))]));
+  }
+  lines.push(footerLine(frame.footer));
+  return lines.map(line => fitStyled(line, width).trimEnd()).join("\n");
+}
+
+/** Draw a screen in the given look, at most `width` columns wide (at least 40, below which nothing fits) */
+export function renderLook(look: LookName, frame: Frame, labels: LookLabels, width: number): string {
+  return { panels, minimal, classic }[look](frame, labels, Math.max(40, width));
+}

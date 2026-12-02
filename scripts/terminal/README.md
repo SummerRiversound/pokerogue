@@ -26,25 +26,39 @@ Then start the game:
 npm run term
 ```
 
-| Key | Does |
-|---|---|
-| Arrow keys / WASD | Move the cursor |
-| Enter / Z / Space | Select |
-| Esc / X / Backspace | Go back |
-| `/` | Search the list on screen; type part of a name and press Enter (again for the next match) |
-| Q / Ctrl+C | Quit |
+| Key                 | Does                                                                                      |
+| ------------------- | ----------------------------------------------------------------------------------------- |
+| Arrow keys / WASD   | Move the cursor                                                                           |
+| Enter / Z / Space   | Select                                                                                    |
+| Esc / X / Backspace | Go back                                                                                   |
+| `/`                 | Search the list on screen; type part of a name and press Enter (again for the next match) |
+| T                   | Switch to the next look                                                                   |
+| Q / Ctrl+C          | Quit                                                                                      |
 
 The letter keys also work with a Korean input method on.
 
+## Looks
+
+The first time you play, you pick one of three looks, with a sample screen for each; T switches between them later, and the choice is remembered in `~/.pokerogue-term/config.json`.
+
+| Look      | Feels like   | What it does                                                                               |
+| --------- | ------------ | ------------------------------------------------------------------------------------------ |
+| `panels`  | lazygit, k9s | Bordered sections for the battle, the log and the choices                                  |
+| `minimal` | Charm's gum  | No borders; only colour, weight and dimming                                                |
+| `classic` | the game     | The field on top (foes above your side), double-line boxes for the message and the options |
+
+All three share the same emphasis: HP bars turn green, yellow and red at the game's own thresholds (above half, above a quarter, below), the chosen row has a blue background, older messages are dimmed, and the top line shows the wave and money. Colours stay within the 16 standard terminal colours so any terminal theme shows them. Korean and other wide characters count as two columns, so borders line up.
+
 ## Settings
 
-| Variable | Default | Does |
-|---|---|---|
-| `POKEROGUE_TERM_LANG` | the language in `LANG`, else English | Game language, as a game language code such as `ko` or `en` |
-| `POKEROGUE_TERM_SAVE` | `~/.pokerogue-term/local-storage.json` | Where settings and saves are kept |
-| `POKEROGUE_TERM_INPUT` | none | Play from a file of steps instead of the keyboard (see below) |
+| Variable               | Default                                | Does                                                          |
+| ---------------------- | -------------------------------------- | ------------------------------------------------------------- |
+| `POKEROGUE_TERM_LANG`  | the language in `LANG`, else English   | Game language, as a game language code such as `ko` or `en`   |
+| `POKEROGUE_TERM_LOOK`  | the look picked before                 | `panels`, `minimal` or `classic`, for this run only           |
+| `POKEROGUE_TERM_SAVE`  | `~/.pokerogue-term/local-storage.json` | Where settings and saves are kept                             |
+| `POKEROGUE_TERM_INPUT` | none                                   | Play from a file of steps instead of the keyboard (see below) |
 
-Errors are written to `~/.pokerogue-term/errors.log`.
+Errors are written to `~/.pokerogue-term/errors.log`. Output that is not a terminal (written to a file) is plain text without colour.
 
 An input file has one step per line: a key (`enter`, `back`, `up`, `down`, `left`, `right`, or text to type), `wait <text>` to wait until the screen shows the text, or `<key> until <text>` to keep pressing the key until it does.
 
