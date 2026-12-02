@@ -14,7 +14,7 @@
  * a client that ships needs those stand-ins moved out of `test/`.
  */
 
-import "./browser-env";
+import { errorLog } from "./browser-env";
 // The same start-up imports as the game's entry point (`src/main.ts`), in the same order
 import "#app/polyfills";
 import "#init/init-manifest";
@@ -36,6 +36,7 @@ import fs from "node:fs";
 import i18next from "i18next";
 import Phaser from "phaser";
 import BBCodeText from "phaser4-rex-plugins/plugins/bbcodetext";
+import { findOption } from "./find-option";
 
 // Taken before the stand-in text objects replace them with loggers
 const realShowText = UI.prototype.showText;
@@ -74,17 +75,37 @@ for (const [hangul, latin] of [
 
 /** Text the client draws itself, around what the game describes */
 const LABELS = {
-  en: { you: "You", foe: "Foe", next: "▼ Enter", noText: (mode: string) => `(${mode} has no text yet)` },
+  en: {
+    you: "You",
+    foe: "Foe",
+    next: "▼ Enter",
+    noText: (mode: string) => `(${mode} has no text yet)`,
+    help: "Arrows/WASD move · Enter/Z select · Esc/X back · / search · Q quit",
+    search: "Search",
+    notFound: (query: string) => `No match for "${query}"`,
+    crashed: (message: string, logPath: string) => `The game stopped: ${message}\nDetails: ${logPath}`,
+  },
   ko: {
     you: "나",
     foe: "상대",
     next: "▼ Enter",
     noText: (mode: string) => `(${mode} 화면은 아직 글자로 볼 수 없어요)`,
+    help: "방향키/WASD 이동 · Enter/Z 선택 · Esc/X 뒤로 · / 검색 · Q 끝내기",
+    search: "검색",
+    notFound: (query: string) => `"${query}"에 맞는 항목이 없어요`,
+    crashed: (message: string, logPath: string) => `게임이 멈췄어요: ${message}\n자세한 기록: ${logPath}`,
   },
 };
 
 /** Name the script keys used by `POKEROGUE_TERM_INPUT` files, which cannot hold raw control characters */
-const SCRIPT_KEYS: Record<string, string> = { up: "w", down: "s", left: "a", right: "d", enter: "z", back: "x" };
+const SCRIPT_KEYS: Record<string, string> = {
+  up: "\u001b[A",
+  down: "\u001b[B",
+  left: "\u001b[D",
+  right: "\u001b[C",
+  enter: "\r",
+  back: "\u001b",
+};
 
 /** @returns The game language to play in: `POKEROGUE_TERM_LANG`, else the language part of `LANG`, else English */
 function pickLanguage(): string {
@@ -174,22 +195,73 @@ const render = (): string => {
   if (ui.getHandler() === messageHandler && messageHandler["awaitingActionInput"]) {
     lines.push(labels.next);
   }
+  lines.push("", search === undefined ? (notice ?? labels.help) : `${labels.search}: ${search}█`);
   return lines.join("\n");
 };
 
-const scriptPath = process.env.POKEROGUE_TERM_INPUT;
-let last = "";
-const draw = () => {
-  const frame = render();
-  if (frame !== last) {
-    last = frame;
-    // Output written to a file keeps every frame so the run can be read back afterwards
-    process.stdout.write(process.stdout.isTTY ? `\u001b[2J\u001b[H${frame}\n` : `\n----------\n${frame}\n`);
+/** What the player has typed after `/`, or `undefined` when not searching */
+let search: string | undefined;
+/** A one-off line shown in place of the key help until the next key */
+let notice: string | undefined;
+
+/**
+ * Move the cursor to an option by pressing the arrow keys, the way a player would.
+ * Lists move one step per Down and grids a whole row, so step down while that does not pass the target,
+ * otherwise step right; and the mirror image going up. Gives up when the cursor stops moving.
+ */
+const moveCursorTo = (target: number): void => {
+  const cursorNow = () => ui.getScreenText()?.cursor;
+  for (let presses = 0; presses < 500; presses++) {
+    const from = cursorNow();
+    if (from === undefined || from === target) {
+      return;
+    }
+    const forward = target > from;
+    ui.processInput(forward ? Button.DOWN : Button.UP);
+    const after = cursorNow();
+    if (after === undefined || after === from || (forward ? after > target : after < target)) {
+      if (after !== from) {
+        ui.processInput(forward ? Button.UP : Button.DOWN);
+      }
+      ui.processInput(forward ? Button.RIGHT : Button.LEFT);
+      if (cursorNow() === from) {
+        return;
+      }
+    }
   }
 };
-setInterval(draw, 50);
+
+/** Handle a key while searching: type, erase, Enter to jump to the next match, Esc to stop */
+const typeSearch = (key: string, query: string): void => {
+  if (key === "\r") {
+    search = undefined;
+    const screen = ui.getScreenText();
+    const match = findOption(screen?.options ?? [], query, screen?.cursor ?? -1);
+    if (match === undefined) {
+      notice = labels.notFound(query);
+    } else {
+      moveCursorTo(match);
+    }
+  } else if (key === "\u001b") {
+    search = undefined;
+  } else if (key === "\u007f") {
+    search = query.slice(0, -1);
+  } else if (key.charCodeAt(0) >= 0x20) {
+    // Anything but a control key (arrows and the like start with ESC) is typed into the search
+    search = query + key;
+  }
+};
 
 const press = (key: string): boolean => {
+  notice = undefined;
+  if (search !== undefined) {
+    typeSearch(key, search);
+    return true;
+  }
+  if (key === "/") {
+    search = "";
+    return true;
+  }
   const action = KEYS[key];
   if (action === "quit") {
     return false;
@@ -200,11 +272,48 @@ const press = (key: string): boolean => {
   return true;
 };
 
-const finish = () => {
-  draw();
+const scriptPath = process.env.POKEROGUE_TERM_INPUT;
+let last = "";
+let lastMode = ui.mode;
+const draw = () => {
+  // Messages from before the title or starter screens are stale once there
+  if (ui.mode !== lastMode && (ui.mode === UiMode.TITLE || ui.mode === UiMode.STARTER_SELECT)) {
+    log.length = 0;
+  }
+  lastMode = ui.mode;
+  const frame = render();
+  if (frame !== last) {
+    last = frame;
+    // Output written to a file keeps every frame so the run can be read back afterwards
+    process.stdout.write(process.stdout.isTTY ? `\u001b[2J\u001b[H${frame}\n` : `\n----------\n${frame}\n`);
+  }
+};
+
+// Play on the terminal's alternate screen with the cursor hidden, and give the screen back however the game ends
+const restoreTerminal = () => {
+  if (process.stdout.isTTY) {
+    process.stdout.write("\u001b[?25h\u001b[?1049l");
+  }
   if (process.stdin.isTTY) {
     process.stdin.setRawMode(false);
   }
+};
+if (process.stdout.isTTY) {
+  process.stdout.write("\u001b[?1049h\u001b[?25l");
+}
+const crash = (error: unknown) => {
+  console.error(error instanceof Error ? error.stack : String(error));
+  restoreTerminal();
+  process.stderr.write(`${labels.crashed(error instanceof Error ? error.message : String(error), errorLog)}\n`);
+  process.exit(1);
+};
+process.on("uncaughtException", crash);
+process.on("unhandledRejection", crash);
+setInterval(draw, 50);
+
+const finish = () => {
+  draw();
+  restoreTerminal();
   process.exit(0);
 };
 
