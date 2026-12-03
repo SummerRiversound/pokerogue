@@ -92,7 +92,8 @@ const LABELS = {
     next: "▼ Space",
     noText: (mode: string) => `(${mode} has no text yet)`,
     keys: [
-      ["↑↓←→", "move"],
+      ["↑↓", "move"],
+      ["←→", "10 rows"],
       ["Space", "select"],
       ["Esc", "back"],
       ["/", "search"],
@@ -130,7 +131,8 @@ const LABELS = {
     next: "▼ Space",
     noText: (mode: string) => `(${mode} 화면은 아직 글자로 볼 수 없어요)`,
     keys: [
-      ["↑↓←→", "이동"],
+      ["↑↓", "이동"],
+      ["←→", "10줄"],
       ["Space", "선택"],
       ["Esc", "뒤로"],
       ["/", "검색"],
@@ -162,6 +164,7 @@ const SCRIPT_KEYS: Record<string, string> = {
   left: "\u001b[D",
   right: "\u001b[C",
   enter: "\r",
+  space: " ",
   back: "\u001b",
 };
 
@@ -319,16 +322,29 @@ startLoading(labels.loadingScreen);
 await wrapper.setScene(scene);
 const ui = scene.ui;
 
+/** The key help for the current screen: the starter screen adds Enter, which starts the run there */
+const screenKeys = (): [string, string][] =>
+  ui.mode === UiMode.STARTER_SELECT
+    ? [...labels.keys.slice(0, 3), ["Enter", i18next.t("common:start")], ...labels.keys.slice(3)]
+    : labels.keys;
+
 /** Gather what the screen shows right now, before any look is applied */
+/**
+ * Whether the game waits for a key to continue a message. It does only while the message box still has
+ * something to run on that key: its `awaitingActionInput` flag alone stays set after the key has been used.
+ */
+const waitsToContinue = (): boolean => {
+  const messageHandler = ui.getCurrentMessageHandler();
+  return (
+    ui.getHandler() === messageHandler && !!messageHandler["awaitingActionInput"] && !!messageHandler["onActionInput"]
+  );
+};
+
 const buildFrame = (): Frame => {
   const battle = scene.currentBattle;
   const screen = ui.getScreenText();
-  const messageHandler = ui.getCurrentMessageHandler();
   const message = screen ? screen.message : labels.noText(UiMode[ui.mode]);
-  // The game waits for Enter only while the message box still has something to run on Enter: its
-  // `awaitingActionInput` flag alone stays set after the Enter has been used
-  const waiting =
-    ui.getHandler() === messageHandler && !!messageHandler["awaitingActionInput"] && !!messageHandler["onActionInput"];
+  const waiting = waitsToContinue();
   // The message waiting for Enter is shown with ▼ Enter instead of as the newest log line
   const moveToPrompt = waiting && message !== undefined && message === log.at(-1);
   return {
@@ -357,7 +373,7 @@ const buildFrame = (): Frame => {
       search === undefined
         ? notice
           ? { kind: "notice", text: notice }
-          : { kind: "keys", keys: waiting ? labels.continueKeys : labels.keys }
+          : { kind: "keys", keys: waiting ? labels.continueKeys : screenKeys() }
         : { kind: "search", label: labels.search, query: search, keys: labels.searchKeys },
   };
 };
@@ -498,6 +514,15 @@ const press = (key: string): boolean => {
   if ((action === Button.UP || action === Button.DOWN) && stepListCursor(action === Button.DOWN ? 1 : -1)) {
     return true;
   }
+  if ((action === Button.LEFT || action === Button.RIGHT) && stepListCursor(action === Button.RIGHT ? 10 : -10)) {
+    return true;
+  }
+  // Enter starts the run from the starter screen, as in the game (Space and Z select there);
+  // while a message there waits, Enter continues it like everywhere else
+  if (key === "\r" && ui.mode === UiMode.STARTER_SELECT && !waitsToContinue()) {
+    ui.processInput(Button.SUBMIT);
+    return true;
+  }
   if (action !== undefined) {
     ui.processInput(action);
   }
@@ -505,19 +530,39 @@ const press = (key: string): boolean => {
 };
 
 /**
- * Up and Down move one row in the list the terminal draws, even where the game lays the options out as
- * a grid (the starters, the 2×2 command menu). The classic look draws four or fewer options as the
+ * In the list the terminal draws, Up and Down move one row and Left and Right ten, even where the game
+ * lays the options out as a grid (the starters, the 2×2 command menu), whose own Left and Right would
+ * wrap around rows and jump to its side buttons. The classic look draws four or fewer options as the
  * game's grid, so there the game's own arrows already match.
- * @returns Whether the step was taken; when it was not, the key goes to the game as usual
+ * @returns Whether the key was used here; when it was not, it goes to the game as usual
  */
-const stepListCursor = (step: 1 | -1): boolean => {
+const stepListCursor = (step: number): boolean => {
   const screen = ui.getScreenText();
   const options = screen?.options ?? [];
   if (screen?.cursor === undefined || (look === "classic" && options.length <= 4)) {
     return false;
   }
-  const target = screen.cursor + step;
-  return target >= 0 && target < options.length && moveCursorTo(target);
+  const starters = ui.mode === UiMode.STARTER_SELECT;
+  // shortcut: on the starter screen only the starters take list steps. The party (✓) and the Start and
+  // Random buttons after them sit outside the game's grid, and its arrows do not lead back from them the
+  // way they lead there; Enter starts the run and Esc drops the last party member instead
+  const last = starters ? options.findIndex(option => option.startsWith("✓ ")) : -1;
+  const end = starters ? (last === -1 ? options.length - 2 : last) - 1 : options.length - 1;
+  if (screen.cursor > end) {
+    return false;
+  }
+  const direction = Math.sign(step);
+  // A ten-row jump is ten one-row steps, so it lands where pressing Up or Down ten times would
+  for (let taken = 0; taken < Math.abs(step); taken++) {
+    const from = ui.getScreenText()?.cursor ?? -1;
+    const target = from + direction;
+    if (target < 0 || target > end || !moveCursorTo(target)) {
+      // At either end of the list the key does nothing here, except a single step outside the starter
+      // screen, which the game gets (a list there may wrap around, as the party screen does)
+      return taken > 0 || starters || Math.abs(step) > 1;
+    }
+  }
+  return true;
 };
 
 const scriptPath = process.env.POKEROGUE_TERM_INPUT;
