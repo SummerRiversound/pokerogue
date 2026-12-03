@@ -28,14 +28,16 @@ npm run term
 
 It plays from a bundle in `dist/terminal/`, which starts in about 2 seconds. The bundle is rebuilt (about 5 seconds) whenever it is missing or older than the code it is built from. `npm run term:dev` runs the TypeScript sources directly instead, with no bundle, and takes about 10 seconds to start.
 
-| Key                 | Does                                                                                      |
-| ------------------- | ----------------------------------------------------------------------------------------- |
-| Arrow keys / WASD   | Move the cursor                                                                           |
-| Space / Enter / Z   | Select                                                                                    |
-| Esc / X / Backspace | Go back                                                                                   |
-| `/`                 | Search the list on screen; type part of a name and press Enter (again for the next match) |
-| T                   | Switch to the next look                                                                   |
-| Q / Ctrl+C          | Quit                                                                                      |
+| Key                    | Does                                                                                      |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| Up / Down (W / S)      | Move one row in the list on screen                                                        |
+| Left / Right (A / D)   | Move ten rows; in a two-by-two box (the classic look's commands) move across              |
+| Space / Z / Enter      | Select, or continue a message                                                             |
+| Enter (starter screen) | Start the run with the chosen party, as in the game                                       |
+| Esc / X / Backspace    | Go back (on the starter screen, drop the last party member)                               |
+| `/`                    | Search the list on screen; type part of a name and press Enter (again for the next match) |
+| T                      | Switch to the next look                                                                   |
+| Q / Ctrl+C             | Quit                                                                                      |
 
 The letter keys also work with a Korean input method on.
 
