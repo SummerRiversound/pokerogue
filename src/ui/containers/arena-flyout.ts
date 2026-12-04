@@ -11,6 +11,7 @@ import type { ArenaTagAddedEvent, ArenaTagRemovedEvent, TerrainChangedEvent, Wea
 import { BattleSceneEventType } from "#events/battle-scene";
 import { addBBCodeTextObject, addTextObject, getTextColor } from "#ui/text";
 import { TimeOfDayWidget } from "#ui/time-of-day-widget";
+import { stripScreenTextFormatting } from "#ui/ui-handler";
 import { addWindow, WindowVariant } from "#ui/ui-theme";
 import { fixedInt } from "#utils/common";
 import { toCamelCase } from "#utils/strings";
@@ -465,6 +466,22 @@ export class ArenaFlyout extends Phaser.GameObjects.Container {
       case ArenaTagSide.BOTH:
         return this.flyoutTextField;
     }
+  }
+
+  /**
+   * Describe what the flyout lists, as text: for the player's side, the field and the foe's side, whichever has
+   * effects, its heading and its effects (with their turns), as `heading: effect, effect`.
+   */
+  public getEffectLines(): string[] {
+    const sides: [Phaser.GameObjects.Text, Phaser.GameObjects.Text | BBCodeText][] = [
+      [this.flyoutTextHeaderPlayer, this.flyoutTextPlayer],
+      [this.flyoutTextHeaderField, this.flyoutTextField],
+      [this.flyoutTextHeaderEnemy, this.flyoutTextEnemy],
+    ];
+    return sides.flatMap(([heading, list]) => {
+      const effects = list.text.split("\n").map(stripScreenTextFormatting).filter(Boolean);
+      return effects.length > 0 ? [`${heading.text}: ${effects.join(", ")}`] : [];
+    });
   }
 
   // #endregion Text display functions

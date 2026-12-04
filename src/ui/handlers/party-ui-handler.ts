@@ -6,6 +6,7 @@ import type { EvolutionItem } from "#balance/pokemon-evolutions";
 import { allMoves } from "#data/data-lists";
 import { SpeciesFormChangeItemTrigger } from "#data/form-change-triggers";
 import { Gender, getGenderColor, getGenderSymbol } from "#data/gender";
+import { getStatusEffectDescriptor } from "#data/status-effect";
 import { Button } from "#enums/buttons";
 import { ChallengeType } from "#enums/challenge-type";
 import { Challenges } from "#enums/challenges";
@@ -1987,7 +1988,11 @@ export class PartyUiHandler extends MessageUiHandler {
         : isShownText(obj)
           ? [stripScreenTextFormatting(obj.text)]
           : (obj.list ?? []).flatMap(textsIn);
-    const rowText = (container: Phaser.GameObjects.Container) => textsIn(container).filter(Boolean).join(" ");
+    // A member's status shows as an icon only, so it is added as text
+    const rowText = (container: Phaser.GameObjects.Container) =>
+      [...textsIn(container), container instanceof PartySlot ? container.getStatusText() : ""]
+        .filter(Boolean)
+        .join(" ");
 
     if (this.optionsMode) {
       // Options are added bottom-up, so order them as they appear, top to bottom
@@ -2059,6 +2064,12 @@ class PartySlot extends Phaser.GameObjects.Container {
   private slotBgKey: string;
   private pokemonIcon: Phaser.GameObjects.Container;
   private readonly iconAnimHandler: PokemonIconAnimHelper;
+
+  /** The status condition the slot shows as an icon by the level, as text ("" without one) */
+  public getStatusText(): string {
+    const effect = this.pokemon.status?.effect;
+    return effect ? getStatusEffectDescriptor(effect) : "";
+  }
 
   constructor(
     slotIndex: number,

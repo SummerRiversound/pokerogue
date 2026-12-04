@@ -1,5 +1,11 @@
 import { globalScene } from "#app/global-scene";
 import type { Button } from "#enums/buttons";
+import { MoveCategory } from "#enums/move-category";
+import type { PokemonType } from "#enums/pokemon-type";
+import type { Move } from "#moves/move";
+import { getPokemonTypeLocaleKey } from "#utils/i18n";
+import { toTitleCase } from "#utils/strings";
+import i18next from "i18next";
 
 /**
  * What a screen currently shows, as plain text for front ends that cannot see the canvas
@@ -49,6 +55,22 @@ export function stripScreenTextFormatting(text: string): string {
     .replace(/\[\/?[a-z]+(=[^\]]*)?\]/gi, "")
     .replace(/\s*\n\s*/g, " ")
     .trim();
+}
+
+/**
+ * Describe a move as the game's move info panel shows it: its type, category, power and accuracy (`---` where it
+ * has none), on one line. The game draws the category as an icon with no localized name, so its English name
+ * stands in for it.
+ * @param move - The move
+ * @param type - The type it has when used, which abilities and items can change
+ */
+export function describeMoveInfo(move: Move, type: PokemonType): string {
+  return [
+    i18next.t(getPokemonTypeLocaleKey(type)),
+    toTitleCase(MoveCategory[move.category]),
+    `${i18next.t("fightUiHandler:power")} ${move.power >= 0 ? move.power : "---"}`,
+    `${i18next.t("fightUiHandler:accuracy")} ${move.accuracy >= 0 ? move.accuracy : "---"}`,
+  ].join(" · ");
 }
 
 /**

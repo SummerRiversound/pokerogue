@@ -8,6 +8,7 @@ import { getLevelRelExp, getLevelTotalExp } from "#data/exp";
 import { getGenderColor, getGenderSymbol } from "#data/gender";
 import { getNatureName, getNatureStatMultiplier } from "#data/nature";
 import { getPokeballAtlasKey } from "#data/pokeball";
+import { getStatusEffectDescriptor } from "#data/status-effect";
 import { getTypeRgb } from "#data/type";
 import { Button } from "#enums/buttons";
 import { MoveCategory } from "#enums/move-category";
@@ -26,10 +27,11 @@ import { getVariantTint } from "#sprites/variant";
 import { achvs } from "#system/achv";
 import type { ConfirmModeConfig, OptionSelectItem } from "#types/ui-types";
 import { addBBCodeTextObject, addTextObject, getBBCodeFrag, getTextColor, updateCandyCountTextStyle } from "#ui/text";
-import { type ScreenText, stripScreenTextFormatting, UiHandler } from "#ui/ui-handler";
+import { describeMoveInfo, type ScreenText, stripScreenTextFormatting, UiHandler } from "#ui/ui-handler";
 import { argbFromRgba, rgbHexToRgba } from "#utils/color-utils";
 import { fixedInt, formatStat, getBiomeName, getLocalizedSpriteKey, getShinyDescriptor, padInt } from "#utils/common";
 import { getEnumValues } from "#utils/enums";
+import { getPokemonTypeLocaleKey } from "#utils/i18n";
 import { addMask } from "#utils/mask-utils";
 import { getDexNumber, getStarterColors } from "#utils/pokemon-utils";
 import { toCamelCase, toTitleCase } from "#utils/strings";
@@ -82,6 +84,8 @@ export class SummaryUiHandler extends UiHandler {
   private championRibbon: Phaser.GameObjects.Image;
   private statusContainer: Phaser.GameObjects.Container;
   private status: Phaser.GameObjects.Image;
+  /** The label of the status box, which the status icon sits right of */
+  private statusLabel: Phaser.GameObjects.Text;
   /** The pixel button prompt indicating a passive is unlocked */
   private abilityPrompt: Phaser.GameObjects.Image;
   /** Object holding everything needed to display an ability */
@@ -102,7 +106,11 @@ export class SummaryUiHandler extends UiHandler {
   private movePowerText: Phaser.GameObjects.Text;
   private moveAccuracyText: Phaser.GameObjects.Text;
   private moveCategoryIcon: Phaser.GameObjects.Sprite;
+  /** What the icons on the pages show (a type, a status, a held item), as text for {@linkcode getScreenText} */
+  private readonly iconTexts = new WeakMap<object, string>();
   private summaryPageTransitionContainer: Phaser.GameObjects.Container;
+  /** While a page slides out for the next one, the container holding it */
+  private outgoingPage: Phaser.GameObjects.Container | null = null;
   private friendshipShadow: Phaser.GameObjects.Sprite;
   private friendshipText: Phaser.GameObjects.Text;
   private friendshipIcon: Phaser.GameObjects.Sprite;
@@ -264,10 +272,10 @@ export class SummaryUiHandler extends UiHandler {
 
     this.statusContainer.add(statusBg);
 
-    const statusLabel = addTextObject(3, 0, i18next.t("pokemonSummary:status"), TextStyle.SUMMARY);
-    statusLabel.setOrigin(0, 0);
+    this.statusLabel = addTextObject(3, 0, i18next.t("pokemonSummary:status"), TextStyle.SUMMARY);
+    this.statusLabel.setOrigin(0, 0);
 
-    this.statusContainer.add(statusLabel);
+    this.statusContainer.add(this.statusLabel);
 
     this.status = globalScene.add.sprite(91, 4, getLocalizedSpriteKey("statuses"));
     this.status.setOrigin(0.5, 0);
@@ -526,8 +534,14 @@ export class SummaryUiHandler extends UiHandler {
     if (this.pokemon.status || this.pokemon.pokerus) {
       this.showStatus(!fromSummary);
       this.status.setFrame(this.pokemon.status ? StatusEffect[this.pokemon.status.effect].toLowerCase() : "pokerus");
+      // Read with its label, which it sits right of
+      this.iconTexts.set(
+        this.statusLabel,
+        this.pokemon.status ? getStatusEffectDescriptor(this.pokemon.status.effect) : "",
+      );
     } else {
       this.hideStatus(!fromSummary);
+      this.iconTexts.delete(this.statusLabel);
     }
 
     return true;
@@ -864,6 +878,7 @@ export class SummaryUiHandler extends UiHandler {
           } else {
             this.populatePageContainer(this.summaryPageContainer);
           }
+          this.outgoingPage = forward ? this.summaryPageContainer : this.summaryPageTransitionContainer;
           globalScene.tweens.add({
             targets: this.summaryPageTransitionContainer,
             x: forward ? "-=214" : "+=214",
@@ -881,6 +896,7 @@ export class SummaryUiHandler extends UiHandler {
               }
               this.summaryPageTransitionContainer.setVisible(false);
               this.transitioning = false;
+              this.outgoingPage = null;
             },
           });
           this.summaryPageTransitionContainer.setVisible(true);
@@ -969,6 +985,11 @@ export class SummaryUiHandler extends UiHandler {
           typeIcon.setOrigin(0, 1);
           return typeIcon;
         };
+        // The type icons sit under their label, a row lower; they read as part of it
+        const typeNames = (
+          this.pokemon?.getTypes({ includeTeraType: false, bypassSummonData: true, ignoreThirdType: true }) ?? []
+        ).map(type => i18next.t(getPokemonTypeLocaleKey(type)));
+        this.iconTexts.set(typeLabel, typeNames.join(" "));
 
         const types = this.pokemon?.getTypes({
           includeTeraType: false,
@@ -1004,6 +1025,12 @@ export class SummaryUiHandler extends UiHandler {
           const teraIcon = globalScene.add.sprite(128, 26, "button_tera");
           teraIcon.setName("terastallize-icon");
           teraIcon.setFrame(PokemonType[this.pokemon.getTeraType()].toLowerCase());
+          this.iconTexts.set(
+            teraIcon,
+            i18next.t("fightUiHandler:teraHover", {
+              type: i18next.t(getPokemonTypeLocaleKey(this.pokemon.getTeraType())),
+            }),
+          );
           profileContainer.add(teraIcon);
         }
 
@@ -1207,6 +1234,7 @@ export class SummaryUiHandler extends UiHandler {
 
           icon.setPosition((i % 17) * 12 + 3, 14 * Math.floor(i / 17) + 11);
           itemIconsContainer.add(icon);
+          this.iconTexts.set(icon, item.type.name);
 
           icon.setInteractive(new Phaser.Geom.Rectangle(0, 0, 32, 32), Phaser.Geom.Rectangle.Contains);
           icon.on("pointerover", () => globalScene.ui.showTooltip(item.type.name, item.type.getDescription(), true));
@@ -1302,6 +1330,7 @@ export class SummaryUiHandler extends UiHandler {
             const moveType = this.pokemon.getMoveType(this.newMove);
             const newMoveTypeIcon = globalScene.add.sprite(0, 0, spriteKey, PokemonType[moveType].toLowerCase());
             newMoveTypeIcon.setOrigin(0, 1);
+            this.iconTexts.set(newMoveTypeIcon, i18next.t(getPokemonTypeLocaleKey(moveType)));
             this.extraMoveRowContainer.add(newMoveTypeIcon);
           }
           const ppOverlay = globalScene.add.image(177, -5, getLocalizedSpriteKey("summary_moves_overlay_pp")); // Pixel text 'PP'
@@ -1329,6 +1358,7 @@ export class SummaryUiHandler extends UiHandler {
             const typeIcon = globalScene.add.sprite(0, 0, spriteKey, PokemonType[moveType].toLowerCase());
             typeIcon.setOrigin(0, 1);
             moveRowContainer.add(typeIcon);
+            this.iconTexts.set(typeIcon, i18next.t(getPokemonTypeLocaleKey(moveType)));
           }
 
           const moveText = addTextObject(35, 0, move ? move.getName() : "-", TextStyle.SUMMARY);
@@ -1475,7 +1505,9 @@ export class SummaryUiHandler extends UiHandler {
    * Describes the screen as the game lays it out: the page tabs as one row along the top, which Left/Right walk;
    * on the moves page while picking a move, the move list under them (four moves and the last row: Cancel, or the
    * move being learned), which Up/Down walk round, a move picked to swap marked ✓. Everything else the page shows,
-   * line by line, is a detail. Left from the move list returns to the Stats tab, up and left of it as drawn.
+   * line by line, is a detail, with what its icons show (types, status, held items) as text; the highlighted move's
+   * info box (type, category, power, accuracy) is one line. Left from the move list returns to the Stats tab, up and
+   * left of it as drawn.
    */
   override getScreenText(): ScreenText {
     // The tabs are pixel-text images with no text of their own
@@ -1493,17 +1525,29 @@ export class SummaryUiHandler extends UiHandler {
         : i18next.t("pokemonSummary:cancel");
     const moves = this.moveSelect ? [...moveRows, lastRow] : [];
 
-    // Every other text shown, grouped into lines by height; the move rows are options while they can be picked
-    const skipped = new Set<unknown>(this.moveSelect ? [this.moveRowsContainer, this.extraMoveRowContainer] : []);
+    // Every other text shown, grouped into lines by height; the move rows are options while they can be picked. The
+    // move info box is described as one line of its own instead, and the status box is left out while it is slid out
+    // of view (there is no status)
+    const skipped = new Set<unknown>([
+      this.moveEffectContainer,
+      ...(this.statusVisible ? [] : [this.statusContainer]),
+      // A page sliding out is on its way off the screen
+      this.outgoingPage,
+      ...(this.moveSelect ? [this.moveRowsContainer, this.extraMoveRowContainer] : []),
+    ]);
     const lines = new Map<number, { x: number; text: string }[]>();
+    // A position that is not a number (a stand-in's missing size) counts as 0, so the rows stay apart
+    const at = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
     // Typed loosely: this walks both real Phaser objects and the lighter stand-ins used in tests
     const visit = (obj: any, parentX: number, parentY: number): void => {
       if (!obj || obj.visible === false || obj.alpha === 0 || skipped.has(obj)) {
         return;
       }
-      const x = parentX + (obj.x ?? 0);
-      const y = parentY + (obj.y ?? 0);
-      const text = typeof obj.text === "string" ? stripScreenTextFormatting(obj.text) : "";
+      const x = parentX + at(obj.x);
+      const y = parentY + at(obj.y);
+      const text = [typeof obj.text === "string" ? stripScreenTextFormatting(obj.text) : "", this.iconTexts.get(obj)]
+        .filter(Boolean)
+        .join(" ");
       if (text) {
         const row = Math.round(y / 4);
         lines.set(row, [...(lines.get(row) ?? []), { x, text }]);
@@ -1521,6 +1565,10 @@ export class SummaryUiHandler extends UiHandler {
           .map(({ text }) => text)
           .join(" "),
       );
+    const selectedMove = this.moveSelect ? this.getSelectedMove() : null;
+    if (selectedMove && this.pokemon) {
+      details.push(describeMoveInfo(selectedMove, this.pokemon.getMoveType(selectedMove)));
+    }
 
     return {
       ...super.getScreenText(),

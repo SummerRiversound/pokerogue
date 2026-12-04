@@ -1,3 +1,4 @@
+import { allMoves } from "#data/data-lists";
 import { AbilityId } from "#enums/ability-id";
 import { Button } from "#enums/buttons";
 import { MoveId } from "#enums/move-id";
@@ -225,6 +226,38 @@ describe("UI - battle screen text", () => {
       expect(screen?.groups).toEqual([{ count: 4, columns: 2 }]);
       expect(screen?.options).toEqual(["Tackle PP 35/35", "Growl PP 40/40", "Splash PP 40/40", "-"]);
       expect(new Set(pressAndCheck(presses, moveHighlighted)).size).toBe(4);
+    });
+
+    it("shows the highlighted move's type, category, power, accuracy and description, drawn in every look", async () => {
+      game.override.battleStyle("single");
+      await game.classicMode.startBattle(SpeciesId.PIKACHU);
+      game.scene.ui.processInput(Button.ACTION);
+      onTestFinished(() => {
+        game.scene.ui.processInput(Button.CANCEL);
+      });
+
+      const tackle = game.scene.ui.getScreenText();
+      expect(tackle?.details?.[0]).toBe("Normal · Physical · Power 40 · Accuracy 100");
+      expect(tackle?.details).toContain(allMoves[MoveId.TACKLE].effect);
+      game.scene.ui.processInput(Button.RIGHT);
+      const growl = game.scene.ui.getScreenText();
+      expect(growl?.details?.[0]).toBe("Normal · Status · Power --- · Accuracy 100");
+
+      for (const look of LOOKS) {
+        const frame = {
+          status: [],
+          field: [],
+          log: [],
+          options: growl?.options ?? [],
+          details: growl?.details ?? [],
+          waiting: false,
+          footer: { kind: "notice", text: "" } as const,
+        };
+        const drawn = stripAnsi(renderLook(look, frame, labels, 80));
+        expect(drawn, look).toContain("Normal · Status · Power --- · Accuracy 100");
+        // A description longer than a line is wrapped, never cut
+        expect(drawn.replace(/[\s│║]+/g, ""), look).toContain(allMoves[MoveId.GROWL].effect.replace(/\s+/g, ""));
+      }
     });
 
     it("keeps the two-by-two box when opened from the Terastallize button", async () => {

@@ -24,9 +24,7 @@ import "#app/i18n";
 
 import { BattleScene } from "#app/battle-scene";
 import { settings } from "#app/global-settings-manager";
-import { getStatusEffectDescriptor } from "#data/status-effect";
 import { Button } from "#enums/buttons";
-import { StatusEffect } from "#enums/status-effect";
 import { UiMode } from "#enums/ui-mode";
 import { initializeGame } from "#init/init";
 import { SUPPORTED_LANGUAGE_ENTRIES } from "#system/supported-languages";
@@ -46,6 +44,7 @@ import { dirname, join } from "node:path";
 import i18next from "i18next";
 import Phaser from "phaser";
 import BBCodeText from "phaser4-rex-plugins/plugins/bbcodetext";
+import { describeEffects, describeField } from "./field";
 import { arrowsByPosition, arrowToward, findOption, groupAround } from "./find-option";
 import { type Frame, LOOKS, type LookName, type OptionHit, renderLook, renderLookWithHits, stripAnsi } from "./looks";
 import { addMissingSetters } from "./stand-ins";
@@ -421,20 +420,8 @@ const buildFrame = (): Frame => {
   const moveToPrompt = message !== undefined && message === log.at(-1);
   return {
     status: battle ? [`${i18next.t("menu:wave")} ${battle.waveIndex}`, `₽${scene.money.toLocaleString()}`] : [],
-    // shortcut: the HP bars are not described by `getScreenText` yet, so read them from the field directly
-    // Foes first, as the game places them above your side
-    field: [...scene.getField(true)]
-      .sort((a, b) => Number(a.isPlayer()) - Number(b.isPlayer()))
-      .map(pokemon => ({
-        foe: !pokemon.isPlayer(),
-        name: pokemon.getNameToRender(),
-        level: pokemon.level,
-        hp: pokemon.hp,
-        maxHp: pokemon.getMaxHp(),
-        ...(pokemon.status && pokemon.status.effect !== StatusEffect.NONE
-          ? { status: getStatusEffectDescriptor(pokemon.status.effect) }
-          : {}),
-      })),
+    field: describeField(scene),
+    ...(battle ? { effects: describeEffects(scene) } : {}),
     log: moveToPrompt ? log.slice(-7, -1) : log.slice(-6),
     ...(message ? { prompt: screen?.typed ?? message } : {}),
     options: screen?.options ?? [],

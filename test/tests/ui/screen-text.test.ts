@@ -86,7 +86,8 @@ describe("UI - screen text", () => {
     game.scene.ui.processInput(Button.ACTION);
     game.scene.ui.processInput(Button.RIGHT);
 
-    expect(game.scene.ui.getScreenText()).toEqual({
+    // The highlighted move's info is in the details (see the battle screen tests)
+    expect(game.scene.ui.getScreenText()).toMatchObject({
       options: ["Tackle PP 35/35", "Growl PP 40/40", "-", "-"],
       cursor: 1,
       groups: [{ count: 4, columns: 2 }],
