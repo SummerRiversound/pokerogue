@@ -14,6 +14,7 @@ import { BATTLE_STATS, getStatKey } from "#enums/stat";
 import { StatusEffect } from "#enums/status-effect";
 import type { EnemyPokemon, Pokemon } from "#field/pokemon";
 import { modifierSortFunc, type PersistentModifier } from "#modifiers/modifier";
+import { TargetSelectUiHandler } from "#ui/target-select-ui-handler";
 import { getPokemonTypeLocaleKey } from "#utils/i18n";
 import i18next from "i18next";
 import type { FieldRow } from "./looks";
@@ -58,6 +59,9 @@ function revealedMoves(pokemon: Pokemon): string[] {
 
 /** Describe the Pokémon on the field, foes first as the game places them above your side */
 export function describeField(scene: BattleScene): FieldRow[] {
+  // While a move's target is chosen, the game flashes the targeted Pokémon and bobs its info box
+  const handler = scene.ui.getHandler();
+  const targeted = handler instanceof TargetSelectUiHandler ? handler.getHighlightedTargets() : [];
   return [...scene.getField(true)]
     .sort((a, b) => Number(a.isPlayer()) - Number(b.isPlayer()))
     .map(pokemon => {
@@ -87,6 +91,7 @@ export function describeField(scene: BattleScene): FieldRow[] {
         ),
         items: pokemon.getHeldItems().map(itemText),
         ...(moves.length > 0 ? { moves } : {}),
+        ...(targeted.includes(pokemon) ? { targeted: true } : {}),
       };
     });
 }

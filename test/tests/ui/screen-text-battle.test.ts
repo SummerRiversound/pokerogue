@@ -1,9 +1,11 @@
 import { settings } from "#app/global-settings-manager";
 import { allMoves } from "#data/data-lists";
+import { Gender, getGenderSymbol } from "#data/gender";
 import { AbilityId } from "#enums/ability-id";
 import { BattlerTagType } from "#enums/battler-tag-type";
 import { Button } from "#enums/buttons";
 import { MoveId } from "#enums/move-id";
+import { PokemonType } from "#enums/pokemon-type";
 import { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
 import { GameManager } from "#test/framework/game-manager";
@@ -11,9 +13,10 @@ import type { BattleMessageUiHandler } from "#ui/battle-message-ui-handler";
 import type { CommandUiHandler } from "#ui/command-ui-handler";
 import type { FightUiHandler } from "#ui/fight-ui-handler";
 import type { TargetSelectUiHandler } from "#ui/target-select-ui-handler";
-import type { ScreenText } from "#ui/ui-handler";
+import { describeMoveInfo, type ScreenText } from "#ui/ui-handler";
 import Phaser from "phaser";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { describeField } from "../../../scripts/terminal/field";
 import { LOOKS, renderLook, stripAnsi } from "../../../scripts/terminal/looks";
 
 const labels = { title: "", battle: "", log: "", message: "", actions: "", you: "", foe: "", next: "" };
@@ -307,7 +310,9 @@ describe("UI - battle screen text", () => {
     /** What the game highlights: the Pokémon it flashes */
     const targetHighlighted = (): string => {
       const handler = game.scene.ui.getHandler() as TargetSelectUiHandler;
-      return handler["targetsHighlighted"].map(pokemon => pokemon.getNameToRender()).join(", ");
+      return handler["targetsHighlighted"]
+        .map(pokemon => `${pokemon.getNameToRender()}${getGenderSymbol(pokemon.gender)} Lv.${pokemon.level}`)
+        .join(", ");
     };
 
     const presses = [
@@ -327,6 +332,10 @@ describe("UI - battle screen text", () => {
       Button.LEFT,
     ];
 
+    /** The options' names, without the gender and level each one is followed by */
+    const optionNames = (screen: ScreenText | undefined) =>
+      screen?.options?.map(option => option.replace(/[♂♀]? Lv\.\d+(?=,|$)/g, ""));
+
     it("places foes on top and allies below, left and right as on the field, for each doubles Pokémon", async () => {
       game.override.battleStyle("double");
       await game.classicMode.startBattle(SpeciesId.PIKACHU, SpeciesId.BULBASAUR);
@@ -337,7 +346,7 @@ describe("UI - battle screen text", () => {
       await inTargetSelect(() => {
         const screen = game.scene.ui.getScreenText();
         expect(screen?.groups).toEqual([{ count: 4, columns: 2 }]);
-        expect(screen?.options).toEqual(["FoeLeft", "FoeRight", "", "AllyRight"]);
+        expect(optionNames(screen)).toEqual(["FoeLeft", "FoeRight", "", "AllyRight"]);
         expect(new Set(pressAndCheck(presses, targetHighlighted)).size).toBe(3);
         game.scene.ui.processInput(Button.ACTION);
       });
@@ -345,10 +354,34 @@ describe("UI - battle screen text", () => {
 
       chooseMove(0);
       await inTargetSelect(() => {
-        expect(game.scene.ui.getScreenText()?.options).toEqual(["FoeLeft", "FoeRight", "AllyLeft", ""]);
+        expect(optionNames(game.scene.ui.getScreenText())).toEqual(["FoeLeft", "FoeRight", "AllyLeft", ""]);
         expect(new Set(pressAndCheck(presses, targetHighlighted)).size).toBe(3);
         game.scene.ui.processInput(Button.CANCEL);
       });
+    });
+
+    it("names each target as its info box does and the move it is for, and marks it on the field", async () => {
+      game.override.battleStyle("double").enemyLevel(7);
+      await game.classicMode.startBattle(SpeciesId.PIKACHU, SpeciesId.BULBASAUR);
+      // Two foes of one species, told apart by gender and level
+      const [left, right] = game.scene.getEnemyField();
+      left.gender = Gender.FEMALE;
+      right.gender = Gender.MALE;
+      right.level = 6;
+
+      chooseMove(0);
+      await inTargetSelect(() => {
+        const screen = game.scene.ui.getScreenText();
+        expect(screen?.options?.slice(0, 2)).toEqual([`${left.name}♀ Lv.7`, `${right.name}♂ Lv.6`]);
+        expect(screen?.details).toEqual([`Tackle · ${describeMoveInfo(allMoves[MoveId.TACKLE], PokemonType.NORMAL)}`]);
+        // The field marks the Pokémon the game flashes, and follows the cursor
+        const marked = () => describeField(game.scene).filter(row => row.targeted);
+        expect(marked().map(row => row.level)).toEqual([7]);
+        game.scene.ui.processInput(Button.RIGHT);
+        expect(marked().map(row => row.level)).toEqual([6]);
+        game.scene.ui.processInput(Button.CANCEL);
+      });
+      expect(describeField(game.scene).some(row => row.targeted)).toBe(false);
     });
 
     it("shows a move that hits every target as one choice the arrows cannot change", async () => {
@@ -360,7 +393,7 @@ describe("UI - battle screen text", () => {
       chooseMove(1);
       await inTargetSelect(() => {
         const screen = game.scene.ui.getScreenText();
-        expect(screen?.options).toEqual(["FoeLeft, FoeRight"]);
+        expect(optionNames(screen)).toEqual(["FoeLeft, FoeRight"]);
         expect(screen?.groups).toBeUndefined();
         pressAndCheck(presses, targetHighlighted);
         game.scene.ui.processInput(Button.CANCEL);

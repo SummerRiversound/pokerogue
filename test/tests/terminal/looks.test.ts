@@ -73,6 +73,19 @@ describe("Terminal client - screen looks", () => {
       expect(lines.find(line => line.includes(labels.next))).toContain("높아집니다!");
     });
 
+    it(`${look} marks the target being chosen on the field with ▶ before its name, and no other`, () => {
+      const doubles: Frame = {
+        ...frame,
+        field: [
+          { foe: true, name: "쌔비냥", gender: "♀", level: 3, hp: 9, maxHp: 9, targeted: true },
+          { foe: true, name: "쌔비냥", gender: "♂", level: 2, hp: 8, maxHp: 8 },
+          frame.field[1],
+        ],
+      };
+      const lines = stripAnsi(renderLook(look, doubles, labels, 120)).split("\n");
+      expect(lines.filter(line => /▶ ?쌔비냥/.test(line))).toEqual([expect.stringMatching(/▶ ?쌔비냥♀/)]);
+    });
+
     it(`${look} shows every option, the field and the newest message`, () => {
       const text = stripAnsi(renderLook(look, frame, labels, 80));
       for (const expected of [...frame.options, "구구", "이상해씨", "효과는 굉장했다!", "19/22"]) {

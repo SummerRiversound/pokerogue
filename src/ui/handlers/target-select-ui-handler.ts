@@ -1,5 +1,7 @@
 import { globalScene } from "#app/global-scene";
 import { SubstituteTag } from "#data/battler-tags";
+import { allMoves } from "#data/data-lists";
+import { getGenderSymbol } from "#data/gender";
 import { BattlerIndex } from "#enums/battler-index";
 import { Button } from "#enums/buttons";
 import type { MoveId } from "#enums/move-id";
@@ -7,7 +9,7 @@ import type { Pokemon } from "#field/pokemon";
 import type { ModifierBar } from "#modifiers/modifier";
 import { getMoveTargets } from "#moves/move-utils";
 import type { TargetSelectCallback } from "#types/ui-types";
-import { type ScreenText, UiHandler } from "#ui/ui-handler";
+import { describeMoveInfo, type ScreenText, UiHandler } from "#ui/ui-handler";
 import { fixedInt } from "#utils/common";
 
 export class TargetSelectUiHandler extends UiHandler {
@@ -192,19 +194,37 @@ export class TargetSelectUiHandler extends UiHandler {
     return ret;
   }
 
+  /** @returns The Pokémon the game flashes as the move's target, while this screen is shown */
+  getHighlightedTargets(): readonly Pokemon[] {
+    return this.active ? this.targetsHighlighted : [];
+  }
+
+  /**
+   * Describes the targets as the game places them, each named as its info box names it (gender and level too, so two
+   * of one species are told apart), and the move they are for, which the move menu showed a moment before
+   */
   override getScreenText(): ScreenText {
     const field = globalScene.getField();
+    // The info box draws the gender as a mark of its own, so a name that carries one (Nidoran♀) drops it
+    const name = (pokemon: Pokemon | undefined) =>
+      pokemon
+        ? `${pokemon.getNameToRender().replace(/[♂♀]/g, "")}${getGenderSymbol(pokemon.summonData.illusion?.gender ?? pokemon.gender)} Lv.${pokemon.level}`
+        : "";
+    const move = allMoves[this.move];
+    const user = globalScene.getPlayerField()[this.fieldIndex];
+    const details = move && user ? [`${move.name} · ${describeMoveInfo(move, user.getMoveType(move))}`] : [];
     if (this.isMultipleTargets) {
       // Every target is chosen at once and the arrows do nothing, so there is one choice
-      return { options: [this.targets.map(t => field[t]?.getNameToRender() ?? "").join(", ")], cursor: 0 };
+      return { options: [this.targets.map(t => name(field[t])).join(", ")], cursor: 0, details };
     }
     // Foes on top, allies below, each side left to right as on the field; spots the move cannot reach are holes.
     // Up/Down jump to the first target of the other side, which may sit in the other column
     const positions = [BattlerIndex.ENEMY, BattlerIndex.ENEMY_2, BattlerIndex.PLAYER, BattlerIndex.PLAYER_2];
     return {
-      options: positions.map(p => (this.targets.includes(p) ? (field[p]?.getNameToRender() ?? "") : "")),
+      options: positions.map(p => (this.targets.includes(p) ? name(field[p]) : "")),
       cursor: positions.indexOf(this.cursor),
       groups: [{ count: 4, columns: 2 }],
+      details,
     };
   }
 
