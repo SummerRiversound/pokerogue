@@ -2204,7 +2204,8 @@ export class StarterSelectUiHandler extends MessageUiHandler {
       details: [
         ...this.starterSummary.getScreenText(),
         ...this.moveInfoOverlay.getScreenText(),
-        this.valueLimitLabel.text,
+        // The party's cost against the limit, named with the game's word for a starter's cost (its sort option)
+        `${i18next.t("filterBar:sortByCost")} ${this.valueLimitLabel.text}`,
       ],
     };
   }

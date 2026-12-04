@@ -52,7 +52,7 @@ describe("UI - starter screen text", () => {
     expect(details()).toContainEqual(expect.stringMatching(/^Tackle \(Normal\) · Growl \(Normal\)/));
     expect(details()).toContain("Egg Moves: ??? · ??? · ??? · ???");
     // The party's total cost against the limit, last
-    expect(details().at(-1)).toBe("0/10");
+    expect(details().at(-1)).toBe("Cost 0/10");
   });
 
   it("shows only the number, the name once seen and that it is uncaught for a starter not caught yet", async () => {
