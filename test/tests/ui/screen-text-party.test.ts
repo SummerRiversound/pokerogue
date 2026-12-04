@@ -37,12 +37,12 @@ function drawnLooks(screen: ScreenText | undefined): string[] {
 
 /**
  * Draw the screen in every look, 80 columns wide, and read back the highlighted option's text: the last
- * one marked ▶, since a cut grid cell is followed by its full text.
+ * one marked ▶ (or ›, the full text a cut grid cell is followed by).
  */
 function drawnCursor(screen: ScreenText | undefined): string | undefined {
   const drawn = drawnLooks(screen).map(text => {
-    const marked = text.match(/[▶❯] ?\S+(?: \S+)*/g);
-    return marked?.at(-1)?.replace(/^[▶❯] ?/, "");
+    const marked = text.match(/[▶❯›] ?\S+(?: \S+)*/g);
+    return marked?.at(-1)?.replace(/^[▶❯›] ?/, "");
   });
   expect(new Set(drawn).size).toBe(1);
   return drawn[0];
@@ -462,6 +462,8 @@ describe("UI - party screen text", () => {
 
       game.scene.ui.processInput(Button.ACTION); // the move's menu
       await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.OPTION_SELECT));
+      // The menu opens over the summary, which stays in view under it
+      expect(game.scene.ui.getScreenText()?.details).toContain("Normal · Physical · Power 40 · Accuracy 100");
       game.scene.ui.processInput(Button.ACTION); // Swap Move
       await settle(handler);
       expect(handler["selectedMoveIndex"]).toBe(0);

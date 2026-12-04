@@ -656,7 +656,8 @@ export class UI extends Phaser.GameObjects.Container {
           if (clear) {
             this.getHandler().clear();
           }
-          this.shownUnder = clear || chainMode ? undefined : this._mode;
+          // A screen not cleared stays in view under the new one, an overlay's (the summary's move menu) included
+          this.shownUnder = clear ? undefined : this._mode;
           if (chainMode && this._mode && !clear) {
             this._modeChain.push(this._mode);
             globalScene.updateGameInfo();
