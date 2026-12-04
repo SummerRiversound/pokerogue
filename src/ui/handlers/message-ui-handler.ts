@@ -343,7 +343,14 @@ export abstract class MessageUiHandler extends AwaitableUiHandler {
   // Subclasses that draw their own screen may have nothing to describe yet
   override getScreenText(): ScreenText | undefined {
     const message = stripScreenTextFormatting(this.fullText);
-    return message ? { message } : {};
+    if (!message) {
+      return {};
+    }
+    // The box types the text out a character at a time; a formatting tag cut off halfway is not shown yet
+    const shown = this.message.text;
+    return shown === this.fullText
+      ? { message }
+      : { message, typed: stripScreenTextFormatting(shown.replace(/\[[^\]]*$/, "")) };
   }
 
   clear() {

@@ -318,7 +318,7 @@ BBCodeText.prototype.resize = () => null as any;
 Phaser.GameObjects.Image = MockImage as any;
 
 const log: string[] = [];
-// Keep the real message functions, and record every message since text is never animated here
+// Keep the real message functions, and record every message as it is shown
 const logged = <F extends (text: string, ...rest: any[]) => void>(fn: F) =>
   function (this: UI, text: string, ...rest: any[]) {
     const message = cleanMessage(text);
@@ -384,8 +384,9 @@ const buildFrame = (): Frame => {
   const screen = ui.getScreenText();
   const message = screen ? screen.message : labels.noText(UiMode[ui.mode]);
   const waiting = waitsToContinue();
-  // The message waiting for Enter is shown with ▼ Enter instead of as the newest log line
-  const moveToPrompt = waiting && message !== undefined && message === log.at(-1);
+  // The message box's text is drawn in the message box, typed as far as the game has typed it, and joins the log
+  // once a newer message replaces it
+  const moveToPrompt = message !== undefined && message === log.at(-1);
   return {
     status: battle ? [`${i18next.t("menu:wave")} ${battle.waveIndex}`, `₽${scene.money.toLocaleString()}`] : [],
     // shortcut: the HP bars are not described by `getScreenText` yet, so read them from the field directly
@@ -403,7 +404,7 @@ const buildFrame = (): Frame => {
           : {}),
       })),
     log: moveToPrompt ? log.slice(-7, -1) : log.slice(-6),
-    ...(message && (waiting || message !== log.at(-1)) ? { prompt: message } : {}),
+    ...(message ? { prompt: screen?.typed ?? message } : {}),
     options: screen?.options ?? [],
     ...(screen?.cursor === undefined ? {} : { cursor: screen.cursor }),
     ...(screen?.groups ? { groups: screen.groups } : {}),

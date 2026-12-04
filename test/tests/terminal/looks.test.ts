@@ -181,6 +181,22 @@ describe("Terminal client - screen looks", () => {
     });
   }
 
+  for (const look of LOOKS) {
+    it(`${look} draws a message still being typed in the message box, without ▼`, () => {
+      const typing = { ...frame, options: [], details: [], prompt: "야생 구구는" };
+      const text = stripAnsi(renderLook(look, typing, labels, 80));
+      expect(text).toContain("야생 구구는");
+      expect(text).not.toContain(labels.next);
+    });
+  }
+
+  it("panels draws a message with no options inside a Message box, not as a box title", () => {
+    const typing = { ...frame, options: [], details: [], prompt: "야생 구구는" };
+    const lines = stripAnsi(renderLook("panels", typing, labels, 80)).split("\n");
+    expect(lines.some(line => line.includes(`─ ${labels.message} `))).toBe(true);
+    expect(lines.some(line => line.startsWith("│ 야생 구구는"))).toBe(true);
+  });
+
   it("panels titles the box Message, not the choices, while waiting for Enter", () => {
     const text = stripAnsi(
       renderLook("panels", { ...frame, waiting: true, prompt: "야생 구구는 쓰러졌다!" }, labels, 80),
