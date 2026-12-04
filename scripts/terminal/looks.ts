@@ -27,6 +27,8 @@ export interface FieldRow {
   items?: string[];
   /** A foe's moves seen so far with their PP left, as the game's stats key flyout shows them */
   moves?: string[];
+  /** Whether it is the target being chosen, which the game flashes */
+  targeted?: boolean;
 }
 
 /** What the bottom line shows: key help, the search being typed, or a one-off notice */
@@ -211,11 +213,16 @@ const fieldLines = (row: FieldRow, labels: LookLabels, columns: { name: number; 
   const extras = extraText(row);
   const moves = movesText(row, labels);
   return [
-    `${side} ${bold(genderColours(fitPlain(nameText(row), columns.name)))} ${level}${types}  ${bar}${numbers ? ` ${fitStyled(numbers, 7)}` : ""}${status}${exp}`,
+    `${side}${targetMark(row)}${nameStyle(row)(genderColours(fitPlain(nameText(row), columns.name)))} ${level}${types}  ${bar}${numbers ? ` ${fitStyled(numbers, 7)}` : ""}${status}${exp}`,
     ...(extras ? [`     ${extras}`] : []),
     ...(moves ? [`     ${moves}`] : []),
   ];
 };
+
+/** ▶ before the name of the target being chosen, where the game flashes it; a space otherwise */
+const targetMark = (row: FieldRow) => (row.targeted ? accent("▶") : " ");
+/** The name in bold, highlighted as the chosen row is while it is the target being chosen */
+const nameStyle = (row: FieldRow) => (row.targeted ? selected : bold);
 
 /** A foe's moves seen so far, after the label that heads them, or "" when none is seen yet */
 const movesText = (row: FieldRow, labels: LookLabels): string =>
@@ -736,13 +743,17 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
   for (const row of frame.field) {
     const { bar, numbers } = hpBar(row);
     const types = row.types?.length ? ` ${accent(typesText(row))}` : "";
-    const nameLine = `${bold(genderColours(nameText(row)))} ${dim(`Lv.${row.level}`)}${types}${row.status ? ` ${style("35", row.status)}` : ""}`;
+    const nameLine = `${nameStyle(row)(genderColours(nameText(row)))} ${dim(`Lv.${row.level}`)}${types}${row.status ? ` ${style("35", row.status)}` : ""}`;
     const hpLine = `${dim("HP")} ${bar}${numbers ? ` ${numbers}` : ""}${row.exp === undefined ? "" : `  ${expBar(row.exp)}`}`;
     const extras = [extraText(row), movesText(row, labels)].filter(Boolean);
     // Foes stand on the right, as on the game's field, their info box as wide as its widest line
     const boxWidth = Math.max(...[nameLine, hpLine, ...extras].map(displayWidth));
     const indent = row.foe ? " ".repeat(Math.max(2, width - 2 - boxWidth)) : "  ";
-    lines.push(dimmed(indent + nameLine), dimmed(indent + hpLine), ...extras.map(extra => dimmed(indent + extra)));
+    lines.push(
+      dimmed(indent.slice(0, -1) + targetMark(row) + nameLine),
+      dimmed(indent + hpLine),
+      ...extras.map(extra => dimmed(indent + extra)),
+    );
   }
   lines.push(...[...sideItemLines(frame, labels), ...effectLines(frame)].map(line => dimmed(` ${line}`)));
   lines.push(dim(` ${[labels.title, ...frame.status].join(" · ")}`));
