@@ -15,7 +15,7 @@
  * a client that ships needs those stand-ins moved out of `test/`.
  */
 
-import { errorLog } from "./browser-env";
+import { errorLog, wantedLanguage } from "./browser-env";
 import { startLoading, stopLoading } from "./loading";
 // The same start-up imports as the game's entry point (`src/main.ts`), in the same order
 import "#app/polyfills";
@@ -54,7 +54,7 @@ import { createTimedTweens } from "./timed-tweens";
 const realShowText = UI.prototype.showText;
 const realShowDialogue = UI.prototype.showDialogue;
 
-const KEYS: Record<string, Button | "quit"> = {
+const KEYS: Record<string, Button | "quit" | "info"> = {
   "\u001b[A": Button.UP,
   "\u001b[B": Button.DOWN,
   "\u001b[D": Button.LEFT,
@@ -79,6 +79,9 @@ const KEYS: Record<string, Button | "quit"> = {
   e: Button.CYCLE_ABILITY,
   n: Button.CYCLE_NATURE,
   v: Button.CYCLE_TERA,
+  // The game's stats key (C or Shift), held to show more (a TM's compatible Pokémon, the field's stats); a terminal
+  // sends no key release, so here one press shows it and the next hides it
+  c: "info",
 };
 // The same keys typed with a Korean (2-set) input method on
 for (const [hangul, latin] of [
@@ -96,6 +99,7 @@ for (const [hangul, latin] of [
   ["ㄷ", "e"],
   ["ㅜ", "n"],
   ["ㅍ", "v"],
+  ["ㅊ", "c"],
 ]) {
   KEYS[hangul] = KEYS[latin];
 }
@@ -195,8 +199,7 @@ const SCRIPT_KEYS: Record<string, string> = {
 
 /** @returns The game language to play in: `POKEROGUE_TERM_LANG`, else the language part of `LANG`, else English */
 function pickLanguage(): string {
-  const wanted = process.env.POKEROGUE_TERM_LANG ?? process.env.LANG?.split(/[_.]/)[0] ?? "en";
-  return wanted in SUPPORTED_LANGUAGE_ENTRIES ? wanted : "en";
+  return wantedLanguage in SUPPORTED_LANGUAGE_ENTRIES ? wantedLanguage : "en";
 }
 
 function cleanMessage(text: string): string {
@@ -339,8 +342,9 @@ const tutorialShowing = (on: UI): boolean =>
 /** The battle log: what happened, without the tutorials and dialogue shown in between */
 const log: string[] = [];
 // Keep the real message functions (the stand-in text objects replace them with loggers), and record each message
-// as it is shown; dialogue (a speaker's lines, tutorials) is never recorded, nor the reward screen's description of
-// the highlighted item, which it shows in the message box as the cursor moves
+// as it is shown during a battle; dialogue (a speaker's lines, tutorials) is never recorded, nor the reward screen's
+// description of the highlighted item, which it shows in the message box as the cursor moves. Outside a battle (the
+// title's menus, the starter screen) a message is a screen's question or hint, shown with it, not a happening to log
 const logged = <F extends (text: string, ...rest: any[]) => void>(fn: F) =>
   function (this: UI, text: string, ...rest: any[]) {
     const message = cleanMessage(text);
@@ -351,6 +355,7 @@ const logged = <F extends (text: string, ...rest: any[]) => void>(fn: F) =>
       && log.at(-1) !== message
       && !tutorialShowing(this)
       && this.mode !== UiMode.MODIFIER_SELECT
+      && scene.currentBattle
     ) {
       log.push(message);
     }
@@ -392,8 +397,7 @@ const screenKeys = (): [string, string][] =>
       ? [...labels.keys.slice(0, 3), ["Enter", i18next.t("common:start")], ...labels.keys.slice(3)]
       : labels.keys,
     screenText(),
-    ["↑↓←→", "Space", "Esc", "Enter"],
-    "/",
+    { arrows: "↑↓←→", back: "Esc", search: "/", select: ["Space", "Enter"] },
   );
 
 /** Gather what the screen shows right now, before any look is applied */
@@ -596,21 +600,44 @@ const press = (key: string): boolean => {
     ui.processInput(Button.SUBMIT);
     return true;
   }
+  if (action === "info") {
+    infoShown = !infoShown;
+    // Pressed, as the game's key-down does (on the starter screen and Pokédex it goes to the filters); released
+    if (infoShown) {
+      scene.uiInputs.buttonGoToFilter(Button.STATS);
+    } else {
+      scene.uiInputs.buttonStats(false);
+    }
+    return true;
+  }
   if (action !== undefined) {
     ui.processInput(action);
   }
   return true;
 };
 
+/** Whether the stats key counts as held down: C presses it and the next C lets go */
+let infoShown = false;
+
 const scriptPath = process.env.POKEROGUE_TERM_INPUT;
 let last = "";
 let lastMode = ui.mode;
+/** When the screen started to describe nothing, while it does */
+let undescribedSince: number | undefined;
 const draw = () => {
   // Messages from before the title or starter screens are stale once there
   if (ui.mode !== lastMode && (ui.mode === UiMode.TITLE || ui.mode === UiMode.STARTER_SELECT)) {
     log.length = 0;
   }
   lastMode = ui.mode;
+  // Between screens the game can show one that describes nothing yet for a moment (the title, the Pokédex as they
+  // open); keep what is on screen then (the last frame, or the loading screen) rather than flash a notice
+  const now = performance.now();
+  if (screenText() !== undefined) {
+    undescribedSince = undefined;
+  } else if (now - (undescribedSince ??= now) < 1000) {
+    return;
+  }
   // Output written to a file keeps every frame, without colour, so the run can be read back afterwards;
   // each frame's separator carries the seconds since the client started, to show the game's pacing
   let frame: string;

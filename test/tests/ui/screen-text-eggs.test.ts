@@ -42,14 +42,14 @@ function drawAll(screen: ScreenText | undefined): string[] {
 
 /**
  * Draw the screen in every look, 80 columns wide, and read back the highlighted option's text: the last
- * one marked ▶, since a cut grid cell is followed by its full text.
+ * one marked ▶ (or ›, the full text a cut grid cell is followed by).
  */
 function drawnCursor(screen: ScreenText | undefined): string | undefined {
   const drawn = drawAll(screen).map(text =>
     text
-      .match(/[▶❯] ?\S+(?: \S+)*/g)
+      .match(/[▶❯›] ?\S+(?: \S+)*/g)
       ?.at(-1)
-      ?.replace(/^[▶❯] ?/, "")
+      ?.replace(/^[▶❯›] ?/, "")
       // A text that fills its cell ends one space before the box's right border
       .replace(/ [│║]$/, ""),
   );

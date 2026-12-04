@@ -71,7 +71,7 @@ describe("Terminal client - key help", () => {
     ["Q", "quit"],
   ];
   const shown = (screen: Parameters<typeof keysFor>[1]) =>
-    keysFor(keys, screen, ["↑↓←→", "Space", "Esc"], "/").map(([key]) => key);
+    keysFor(keys, screen, { arrows: "↑↓←→", back: "Esc", search: "/", select: ["Space"] }).map(([key]) => key);
 
   it("offers search only in a group long enough to need it", () => {
     const menu = { options: ["Fight", "Ball", "Pokémon", "Run"], cursor: 0, groups: [{ count: 4, columns: 2 }] };
@@ -90,8 +90,19 @@ describe("Terminal client - key help", () => {
     expect(shown({ ...grid, cursor: 27 })).not.toContain("/");
   });
 
-  it("drops moving and selecting where the screen has no cursor", () => {
-    expect(shown({ options: [] })).toEqual(["T", "Q"]);
+  it("drops moving and selecting where the screen has no cursor, but a screen of its own still goes back", () => {
+    // An empty list (no runs yet) is left with Esc
+    expect(shown({ options: [] })).toEqual(["Esc", "T", "Q"]);
+    // The battle's message box, still typing, describes no screen of its own: nothing to go back from
+    expect(shown({})).toEqual(["T", "Q"]);
     expect(shown(undefined)).toEqual(["T", "Q"]);
+  });
+
+  it("keeps the arrows on a scrolling screen with no cursor, where they scroll", () => {
+    const stats = {
+      options: Array.from({ length: 30 }, (_, i) => `Stat ${i}`),
+      groups: [{ count: 30, columns: 2, shownRows: { first: 0, count: 9 } }],
+    };
+    expect(shown(stats)).toEqual(["↑↓←→", "Esc", "T", "Q"]);
   });
 });

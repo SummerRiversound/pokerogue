@@ -100,3 +100,11 @@ const storage = createFileStorage(
 );
 Object.defineProperty(g, "localStorage", { value: storage, configurable: true });
 Object.defineProperty(window, "localStorage", { value: storage, configurable: true });
+
+/**
+ * The language asked for: `POKEROGUE_TERM_LANG`, else the language part of `LANG`, else English. The game reads its
+ * language from storage as it loads (`prLang`, which its language setting writes), and some screens translate their
+ * text once, when their code loads (the settings rows), so it is stored here, before any game code runs.
+ */
+export const wantedLanguage = process.env.POKEROGUE_TERM_LANG ?? process.env.LANG?.split(/[_.]/)[0] ?? "en";
+storage.setItem("prLang", wantedLanguage);

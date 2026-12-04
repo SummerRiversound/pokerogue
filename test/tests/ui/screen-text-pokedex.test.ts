@@ -14,14 +14,14 @@ import Phaser from "phaser";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { LOOKS, renderLook } from "../../../scripts/terminal/looks";
 
-/** A ▶ or ❯ mark and the text after it, up to the next colour code */
-const HIGHLIGHT = new RegExp(`[▶❯] ?[^${"\u001b"}]*`, "g");
+/** A ▶, ❯ or › mark and the text after it, up to the next colour code */
+const HIGHLIGHT = new RegExp(`[▶❯›] ?[^${"\u001b"}]*`, "g");
 
 const labels = { title: "", battle: "", log: "", message: "", actions: "", you: "", foe: "", next: "" };
 
 /**
  * Draw the screen in every look, 80 columns wide, and read back the highlighted option's text: the last
- * one marked ▶, since a cut grid cell is followed by its full text. The text ends where the highlight's colour
+ * one marked ▶ (or ›, the full text a cut grid cell is followed by). The text ends where the highlight's colour
  * does, as a name that fills its grid cell runs into the next cell with one space between.
  */
 function drawnCursor(screen: ScreenText | undefined): string | undefined {
@@ -40,7 +40,7 @@ function drawnCursor(screen: ScreenText | undefined): string | undefined {
     const marked = renderLook(look, frame, labels, 80).match(HIGHLIGHT);
     return marked
       ?.at(-1)
-      ?.replace(/^[▶❯] ?/, "")
+      ?.replace(/^[▶❯›] ?/, "")
       .trimEnd();
   });
   expect(new Set(drawn).size).toBe(1);

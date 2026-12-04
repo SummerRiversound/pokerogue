@@ -251,12 +251,22 @@ function visibleOptions(frame: Frame, rows = 15): (number | "gap")[] {
   return [...(first > 0 ? ["gap" as const] : []), ...shown, ...(first + size < count ? ["gap" as const] : [])];
 }
 
-const footerLine = (footer: Footer) => {
+/**
+ * The bottom line in `width` columns. When the keys and their words do not all fit, the words go first, from the
+ * last key back (quit and look before select), so every key stays on screen.
+ */
+const footerLine = (footer: Footer, width: number) => {
   if (footer.kind === "notice") {
     return style("33", footer.text);
   }
-  const keys = footer.keys.map(([key, does]) => `${keyCap(key)} ${does}`).join("  ");
-  return footer.kind === "search" ? `${accent(`${footer.label}:`)} ${footer.query}█  ${keys}` : keys;
+  const lead = footer.kind === "search" ? `${accent(`${footer.label}:`)} ${footer.query}█  ` : "";
+  const line = (worded: number) =>
+    lead + footer.keys.map(([key, does], i) => (i < worded ? `${keyCap(key)} ${does}` : keyCap(key))).join("  ");
+  let worded = footer.keys.length;
+  while (worded > 0 && displayWidth(line(worded)) > width) {
+    worded--;
+  }
+  return line(worded);
 };
 
 /** Break plain text into lines of at most `width` columns, at spaces where it can and mid-word where it must */
@@ -368,7 +378,8 @@ function gridRows(
     }
     lines.push(cells.join(""));
   }
-  const full = cutText ? [accent(` ▶ ${cutText}`)] : [];
+  // Marked apart from the cursor, so it never reads as a second one
+  const full = cutText ? [accent(` › ${cutText}`)] : [];
   fullTexts?.push(...full);
   return [...lines, ...(first + count < allRows ? [dim("  …")] : []), ...(fullTexts ? [] : full)];
 }
@@ -545,7 +556,7 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
   if (sections.length > 0) {
     lines.push(ruleOver("└", "┘", undefined, sections.at(-1)?.[2]));
   }
-  lines.push(fitStyled(footerLine(frame.footer), width));
+  lines.push(fitStyled(footerLine(frame.footer, width), width));
   return lines.join("\n");
 }
 
@@ -584,7 +595,7 @@ function minimal(frame: Frame, labels: LookLabels, width: number): string {
     ...(frame.details.length > 0 ? [""] : []),
     ...detailLines(frame, width - 6).map(line => dimmed(`  ${border("│")} ${line}`)),
     "",
-    footerLine(frame.footer),
+    footerLine(frame.footer, width),
   );
   return lines.map(line => fitStyled(line, width).trimEnd()).join("\n");
 }
@@ -660,7 +671,7 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
       lines.push(...box(detailLines(frame, inner - 2).map(dimmed)));
     }
   }
-  lines.push(footerLine(frame.footer));
+  lines.push(footerLine(frame.footer, width));
   return lines.map(line => fitStyled(line, width).trimEnd()).join("\n");
 }
 

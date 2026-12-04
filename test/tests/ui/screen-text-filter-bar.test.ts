@@ -19,7 +19,7 @@ const labels = { title: "", battle: "", log: "", message: "", actions: "", you: 
 
 /**
  * Draw the screen in every look, 80 columns wide, and read back the highlighted option's text: the last
- * one marked ▶, since a cut grid cell is followed by its full text.
+ * one marked ▶ (or ›, the full text a cut grid cell is followed by).
  */
 function drawnCursor(screen: ScreenText | undefined): string | undefined {
   const drawn = LOOKS.map(look => {
@@ -34,8 +34,8 @@ function drawnCursor(screen: ScreenText | undefined): string | undefined {
       waiting: false,
       footer: { kind: "notice", text: "" } as const,
     };
-    const marked = stripAnsi(renderLook(look, frame, labels, 80)).match(/[▶❯] ?\S+(?: \S+)*/g);
-    return marked?.at(-1)?.replace(/^[▶❯] ?/, "");
+    const marked = stripAnsi(renderLook(look, frame, labels, 80)).match(/[▶❯›] ?\S+(?: \S+)*/g);
+    return marked?.at(-1)?.replace(/^[▶❯›] ?/, "");
   });
   expect(new Set(drawn).size).toBe(1);
   return drawn[0];
