@@ -62,6 +62,14 @@ const KEYS: Record<string, Button | "quit"> = {
   "\u001b": Button.CANCEL,
   q: "quit",
   "\u0003": "quit",
+  // The game's other keyboard buttons, on the game's own keys (Esc goes back here, so the menu is M only)
+  m: Button.MENU,
+  r: Button.CYCLE_SHINY,
+  f: Button.CYCLE_FORM,
+  g: Button.CYCLE_GENDER,
+  e: Button.CYCLE_ABILITY,
+  n: Button.CYCLE_NATURE,
+  v: Button.CYCLE_TERA,
 };
 // The same keys typed with a Korean (2-set) input method on
 for (const [hangul, latin] of [
@@ -72,6 +80,13 @@ for (const [hangul, latin] of [
   ["ㅋ", "z"],
   ["ㅌ", "x"],
   ["ㅂ", "q"],
+  ["ㅡ", "m"],
+  ["ㄱ", "r"],
+  ["ㄹ", "f"],
+  ["ㅎ", "g"],
+  ["ㄷ", "e"],
+  ["ㅜ", "n"],
+  ["ㅍ", "v"],
 ]) {
   KEYS[hangul] = KEYS[latin];
 }
@@ -402,9 +417,18 @@ let shownHits: OptionHit[] = [];
 
 /**
  * Move the cursor to an option by pressing the game's arrows. Inside one group its rows and columns say the way;
- * toward another group the drawing does, which follows the game's own layout. Stops when no arrow moves the cursor.
+ * toward another group the drawing does, which follows the game's own layout. An arrow that only takes the cursor
+ * further away inside its group (a list wrapping round) is not tried again there. Stops when no arrow moves it.
  */
 const moveTo = (target: number): void => {
+  const avoid = new Set<string>();
+  let lastGroup = -1;
+  const placeOf = (index: number) => {
+    const found = renderLookWithHits(look, buildFrame(), labels, screenWidth()).hits.find(hit => hit.index === index);
+    return found && { row: found.row, col: (found.from + found.to) / 2 };
+  };
+  const distance = (a: { row: number; col: number }, b: { row: number; col: number }) =>
+    Math.abs(a.row - b.row) + Math.abs(a.col - b.col) / 4;
   for (let presses = 0; presses < 60; presses++) {
     const screen = ui.getScreenText();
     const from = screen?.cursor;
@@ -412,20 +436,30 @@ const moveTo = (target: number): void => {
       return;
     }
     const total = screen?.options?.length ?? 0;
-    const inGroup = arrowToward(screen?.groups, total, from, target);
-    let arrows = inGroup ? [inGroup] : [];
-    if (!inGroup) {
-      const { hits } = renderLookWithHits(look, buildFrame(), labels, screenWidth());
-      const at = (index: number) => {
-        const found = hits.find(hit => hit.index === index);
-        return found && { row: found.row, col: (found.from + found.to) / 2 };
-      };
-      const [start, end] = [at(from), at(target)];
-      arrows = start && end ? arrowsByPosition(start, end) : [];
+    const group = groupAround(screen?.groups, total, from).start;
+    if (group !== lastGroup) {
+      avoid.clear();
+      lastGroup = group;
     }
+    const inGroup = arrowToward(screen?.groups, total, from, target);
+    const [start, end] = inGroup ? [] : [placeOf(from), placeOf(target)];
+    const arrows = inGroup
+      ? [inGroup]
+      : start && end
+        ? arrowsByPosition(start, end).filter(arrow => !avoid.has(arrow))
+        : [];
     const moved = arrows.some(arrow => {
       ui.processInput(ARROWS[arrow]);
-      return ui.getScreenText()?.cursor !== from;
+      const now = ui.getScreenText();
+      if (now?.cursor === undefined || now.cursor === from) {
+        return false;
+      }
+      const [here, there] = [placeOf(now.cursor), placeOf(target)];
+      const stayed = groupAround(now.groups, now.options?.length ?? 0, now.cursor).start === group;
+      if (start && end && here && there && stayed && distance(here, there) >= distance(start, end)) {
+        avoid.add(arrow);
+      }
+      return true;
     });
     if (!moved) {
       return;

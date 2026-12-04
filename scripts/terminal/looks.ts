@@ -230,7 +230,14 @@ function cutCell(text: string, width: number): string {
  * A group of two or more columns as rows of equal cells, the highlighted cell marked ▶; when that cell's text
  * had to be cut, it follows in full on a line of its own.
  */
-function gridRows(frame: Frame, group: OptionGroup, start: number, width: number): string[] {
+function gridRows(
+  frame: Frame,
+  group: OptionGroup,
+  start: number,
+  width: number,
+  /** Where to put the cut cell's full text instead of under the grid (a band beside others puts it under them all) */
+  fullTexts?: string[],
+): string[] {
   const cellWidth = Math.floor(width / group.columns);
   const allRows = Math.ceil(group.count / group.columns);
   const { first, count } = group.shownRows ?? { first: 0, count: allRows };
@@ -256,7 +263,9 @@ function gridRows(frame: Frame, group: OptionGroup, start: number, width: number
     }
     lines.push(cells.join(""));
   }
-  return [...lines, ...(first + count < allRows ? [dim("  …")] : []), ...(cutText ? [accent(` ▶ ${cutText}`)] : [])];
+  const full = cutText ? [accent(` ▶ ${cutText}`)] : [];
+  fullTexts?.push(...full);
+  return [...lines, ...(first + count < allRows ? [dim("  …")] : []), ...(fullTexts ? [] : full)];
 }
 
 /**
@@ -314,19 +323,25 @@ function sideBySide(frame: Frame, band: { group: OptionGroup; start: number }[],
   const gap = 2;
   const sideWidths = band.slice(1).map(({ group, start }) => {
     const longest = Math.max(...frame.options.slice(start, start + group.count).map(displayWidth), 1);
-    return Math.min(Math.floor(width / 3), group.columns * (longest + 1) + 1);
+    // Each cell: the ▶ mark, the longest option, and a space before the next cell
+    return Math.min(Math.floor(width * 0.4), group.columns * (longest + 2));
   });
   const widths = [width - sideWidths.reduce((total, w) => total + w + gap, 0), ...sideWidths];
   // A scrolled grid starts with a `…` line; push the others down by it so first rows stay level
   const leads = band.map(({ group }) => ((group.shownRows?.first ?? 0) > 0 ? 1 : 0));
+  // A cut cell's full text goes under the whole band, where it has the full width
+  const fullTexts: string[] = [];
   const blocks = band.map(({ group, start }, i) => [
     ...new Array(Math.max(...leads) - leads[i]).fill(""),
-    ...gridRows(frame, group, start, widths[i]),
+    ...gridRows(frame, group, start, widths[i], fullTexts),
   ]);
   const height = Math.max(...blocks.map(block => block.length));
-  return Array.from({ length: height }, (_, row) =>
-    blocks.map((block, i) => fitStyled(block[row] ?? "", widths[i])).join(" ".repeat(gap)),
-  );
+  return [
+    ...Array.from({ length: height }, (_, row) =>
+      blocks.map((block, i) => fitStyled(block[row] ?? "", widths[i])).join(" ".repeat(gap)),
+    ),
+    ...fullTexts,
+  ];
 }
 
 /** The message waiting for Enter, with ▼ Enter right after it */
