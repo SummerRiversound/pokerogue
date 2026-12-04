@@ -172,4 +172,63 @@ describe("Terminal client - tweens that take their time", () => {
     advance(1);
     expect(onComplete).toHaveBeenCalled();
   });
+  it("runs faster under a time scale, as the egg drop does when skipped, chains included", () => {
+    const { tweens, advance } = setup();
+    const events: string[] = [];
+    tweens.add({ targets: {}, duration: 1000, onComplete: () => events.push("tween") }).setTimeScale(50);
+    tweens
+      .chain({
+        tweens: [
+          { targets: {}, duration: 1000, onComplete: () => events.push("first") },
+          { targets: {}, duration: 1000, onComplete: () => events.push("second") },
+        ],
+      })
+      .setTimeScale(50);
+    advance(19);
+    expect(events).toEqual([]);
+    advance(1);
+    expect(events).toEqual(["tween", "first"]);
+    advance(20);
+    expect(events).toEqual(["tween", "first", "second"]);
+  });
+
+  it("reports its duration and the time it has run, so a caller can take over the time left", () => {
+    const { tweens, advance } = setup();
+    const tween = tweens.add({ targets: {}, delay: 50, duration: 200 });
+    advance(100);
+    expect(tween.duration - tween.elapsed).toBe(150);
+  });
+
+  it("takes a duration that is not a finite number as missing, so the tween still ends", () => {
+    const { tweens, advance } = setup();
+    const onComplete = vi.fn();
+    tweens.add({ targets: {}, duration: Number.NaN, delay: Number.NaN, onComplete });
+    advance(1000);
+    expect(onComplete).toHaveBeenCalled();
+  });
+
+  it("calls onYoyo each time a yoyo turns back, and onLoop each time a loop starts over", () => {
+    const { tweens, advance } = setup();
+    const events: string[] = [];
+    tweens.add({ targets: {}, duration: 100, yoyo: true, repeat: 1, onYoyo: () => events.push("yoyo") });
+    tweens.add({ targets: {}, duration: 100, loop: 2, onLoop: () => events.push("loop") });
+    advance(100);
+    expect(events).toEqual(["yoyo", "loop"]);
+    advance(100);
+    expect(events).toEqual(["yoyo", "loop", "loop"]);
+    advance(100);
+    advance(1000);
+    expect(events).toEqual(["yoyo", "loop", "loop", "yoyo"]);
+  });
+
+  it("holds a chain made paused until it is played", () => {
+    const { tweens, advance } = setup();
+    const onComplete = vi.fn();
+    const chain = tweens.chain({ paused: true, tweens: [{ targets: {}, duration: 100, onComplete }] });
+    advance(1000);
+    expect(onComplete).not.toHaveBeenCalled();
+    chain.play();
+    advance(100);
+    expect(onComplete).toHaveBeenCalled();
+  });
 });
