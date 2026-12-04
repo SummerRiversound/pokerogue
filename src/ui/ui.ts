@@ -81,6 +81,14 @@ const transitionModes = [
   UiMode.RUN_HISTORY,
 ];
 
+/**
+ * The pages that cover the whole screen, the battle message box under them out of view; the scenes that type their
+ * lines in that box (evolution, egg hatching) are not among them
+ */
+const fullScreenModes: UiMode[] = transitionModes.filter(
+  mode => mode !== UiMode.EVOLUTION_SCENE && mode !== UiMode.EGG_HATCH_SCENE,
+);
+
 const noTransitionModes = [
   UiMode.TITLE,
   UiMode.CONFIRM,
@@ -290,7 +298,13 @@ export class UI extends Phaser.GameObjects.Container {
       return;
     }
     const messageHandler = this.getCurrentMessageHandler();
-    const described = messageHandler === handler ? screenText : { ...messageHandler.getScreenText(), ...screenText };
+    // A full-screen page (the summary), or a menu opened over one, hides the battle message box and whatever question
+    // it was left showing
+    const covered = [this._mode, this.shownUnder].some(mode => mode !== undefined && fullScreenModes.includes(mode));
+    const described =
+      messageHandler === handler || (covered && messageHandler === this.getMessageHandler())
+        ? screenText
+        : { ...messageHandler.getScreenText(), ...screenText };
     return { ...described, ...this.getShownUnder(described) };
   }
 

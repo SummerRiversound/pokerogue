@@ -773,7 +773,7 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
     const rarity =
       highlighted?.tier === undefined
         ? []
-        : [`${highlighted.name}: ${i18next.t(`modifier:tier.${ModifierTier[highlighted.tier].toLowerCase()}`)}`];
+        : [i18next.t(`modifier:tier.${ModifierTier[highlighted.tier].toLowerCase()}`)];
     const luck = `${i18next.t("common:luckIndicator")} ${getLuckString(getPartyLuckValue(globalScene.getPlayerParty()))}`;
     return {
       options: [...shop, ...rewards, ...(anyButton ? buttons.map(({ text }) => text) : [])],
