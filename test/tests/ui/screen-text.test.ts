@@ -216,7 +216,22 @@ describe("UI - screen text", () => {
     await game.scene.ui.setMode(UiMode.MESSAGE);
     game.scene.ui.getMessageHandler().showText("Pikachu used\nTackle!");
 
-    expect(game.scene.ui.getScreenText()).toEqual({ message: "Pikachu used Tackle!" });
+    expect(game.scene.ui.getScreenText()).toEqual({ message: "Pikachu used Tackle!", typed: "" });
+  });
+
+  it("says how much of a message the box has typed out so far, and nothing more once it is all shown", async () => {
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    await game.scene.ui.setMode(UiMode.MESSAGE);
+    const text = "Pikachu used Tackle! ".repeat(20).trim();
+    game.scene.ui.getMessageHandler().showText(text);
+
+    await vi.waitFor(() => expect(game.scene.ui.getScreenText()?.typed?.length).toBeGreaterThan(0), { interval: 1 });
+    const { message, typed = "" } = game.scene.ui.getScreenText() ?? {};
+    expect(message).toBe(text);
+    expect(typed.length).toBeLessThan(text.length);
+    expect(text.startsWith(typed)).toBe(true);
+
+    await vi.waitFor(() => expect(game.scene.ui.getScreenText()).toEqual({ message: text }));
   });
 
   it("falls back to the visible text in reading order, with the cursor on the text of what the cursor image points at", async () => {

@@ -8,6 +8,8 @@ import type { Button } from "#enums/buttons";
 export interface ScreenText {
   /** The message box text, with line breaks collapsed to spaces */
   message?: string;
+  /** While the message box is still typing {@linkcode message} out, the part of it shown so far */
+  typed?: string;
   /**
    * The selectable options, in cursor order.
    * For a screen with no description of its own, every visible text in reading order instead.

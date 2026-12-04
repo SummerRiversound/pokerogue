@@ -40,7 +40,7 @@ export interface Frame {
   field: FieldRow[];
   /** Recent messages, oldest first */
   log: string[];
-  /** The question the options answer, when it is not already the newest message */
+  /** What the message box shows, as far as it is typed out, or the question the options answer */
   prompt?: string;
   options: string[];
   cursor?: number;
@@ -374,6 +374,10 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
       labels.message,
       [...continueLines(frame, labels, inner - 2), ...(options.length > 0 ? ["", ...options] : []), ...details],
     ]);
+  } else if (frame.prompt !== undefined && options.length + details.length === 0) {
+    // A message on its own (still typing, or shown for a moment before the next) stays in the message box,
+    // even while nothing of it is typed yet
+    sections.push([labels.message, promptLines(frame.prompt, inner - 2)]);
   } else if (options.length + details.length > 0 || frame.prompt) {
     // A short question titles the box; a long one goes inside it, wrapped, so none of it is cut
     const fitsTitle = !frame.prompt || displayWidth(frame.prompt) <= inner - 6;
