@@ -6,6 +6,7 @@ import { TextStyle } from "#enums/text-style";
 import type { ShowTextOptions } from "#types/ui-types";
 import { MessageUiHandler } from "#ui/message-ui-handler";
 import { addBBCodeTextObject, addTextObject, getTextColor } from "#ui/text";
+import { type ScreenText, stripScreenTextFormatting } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import i18next from "i18next";
 import type BBCodeText from "phaser4-rex-plugins/plugins/bbcodetext";
@@ -151,6 +152,21 @@ export class BattleMessageUiHandler extends MessageUiHandler {
   ): void {
     this.hideNameText();
     super.showText(text, { delay, callback, callbackDelay, prompt, promptDelay });
+  }
+
+  /**
+   * The message, and while the level-up window is open (each stat's increase, then its total, or the IV scanner's
+   * ratings) one line naming each stat with what the window shows for it
+   */
+  override getScreenText(): ScreenText | undefined {
+    const screen = super.getScreenText();
+    if (!this.levelUpStatsContainer?.visible) {
+      return screen;
+    }
+    const values = this.levelUpStatsValuesContent.text.split("\n").map(stripScreenTextFormatting);
+    const sign = this.levelUpStatsIncrContent.visible ? "+" : "";
+    const stats = PERMANENT_STATS.map((stat, i) => `${i18next.t(getStatKey(stat))} ${sign}${values[i]}`);
+    return { ...screen, details: [stats.join(" · ")] };
   }
 
   promptLevelUpStats(partyMemberIndex: number, prevStats: number[], showTotals: boolean): Promise<void> {

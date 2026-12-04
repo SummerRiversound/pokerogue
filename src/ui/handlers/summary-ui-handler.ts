@@ -1510,8 +1510,12 @@ export class SummaryUiHandler extends UiHandler {
    * left of it as drawn.
    */
   override getScreenText(): ScreenText {
-    // The tabs are pixel-text images with no text of their own
-    const tabs = ["Profile", "Stats", "Moves"];
+    // The tabs are pixel-text images with no text of their own, so the game's words for each page name them
+    const tabs = [
+      i18next.t("pokemonSummary:pokemonInfo"),
+      i18next.t("settings:buttonStats"),
+      i18next.t("pokemonInfoContainer:moveset"),
+    ];
     const pp = (left: number, max: number) => `${padInt(left, 2, "  ")}/${padInt(max, 2, "  ")}`;
     // Read from the moveset rather than the rows, which a swap reorders
     const moveRows = [0, 1, 2, 3].map(row => {
@@ -1535,6 +1539,21 @@ export class SummaryUiHandler extends UiHandler {
       this.outgoingPage,
       ...(this.moveSelect ? [this.moveRowsContainer, this.extraMoveRowContainer] : []),
     ]);
+    // Numbers whose meaning the game shows with an icon or a pixel-text image are labelled with the game's words
+    const labels = new Map<unknown, string>([
+      [this.candyCountText, i18next.t("filterBar:sortByCandies")],
+      [this.friendshipText, i18next.t("pokemonSummary:friendship")],
+      ...[this.abilityContainer, this.passiveContainer].flatMap(info =>
+        info?.nameText
+          ? [
+              [
+                info.nameText,
+                i18next.t(`starterSelectUiHandler:${info === this.abilityContainer ? "ability" : "passive"}`),
+              ] as const,
+            ]
+          : [],
+      ),
+    ]);
     const lines = new Map<number, { x: number; text: string }[]>();
     // A position that is not a number (a stand-in's missing size) counts as 0, so the rows stay apart
     const at = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
@@ -1545,9 +1564,8 @@ export class SummaryUiHandler extends UiHandler {
       }
       const x = parentX + at(obj.x);
       const y = parentY + at(obj.y);
-      const text = [typeof obj.text === "string" ? stripScreenTextFormatting(obj.text) : "", this.iconTexts.get(obj)]
-        .filter(Boolean)
-        .join(" ");
+      const shown = typeof obj.text === "string" ? stripScreenTextFormatting(obj.text) : "";
+      const text = [shown && labels.get(obj), shown, this.iconTexts.get(obj)].filter(Boolean).join(" ");
       if (text) {
         const row = Math.round(y / 4);
         lines.set(row, [...(lines.get(row) ?? []), { x, text }]);
