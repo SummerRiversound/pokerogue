@@ -49,6 +49,10 @@ export interface Frame {
   details: string[];
   /** Whether the game waits for Enter to go on */
   waiting: boolean;
+  /** The name over the message (who speaks it, or the reward it describes), drawn as the game's name box */
+  nameplate?: string;
+  /** A tutorial covers the screen: everything but the message is dimmed, as under the game's overlay */
+  dimmed?: boolean;
   footer: Footer;
 }
 
@@ -83,6 +87,12 @@ const border = (text: string) => style("90", text);
 /** The highlighted row: white on blue, readable on light and dark themes alike */
 const selected = (text: string) => style("1;97;44", text);
 const keyCap = (text: string) => style("30;47", ` ${text} `);
+/** A name plate over the message */
+const plate = (name: string) => style("1;30;47", ` ${name} `);
+/** Colour codes only, not the marks of where an option was drawn */
+const COLOURS = new RegExp(`${"\u001b"}\\[[0-9;]*m`, "g");
+/** Draw lines in one dim colour, as if behind the game's tutorial overlay; where options were drawn is kept */
+const behind = (frame: Frame) => (line: string) => (frame.dimmed ? dim(line.replace(COLOURS, "")) : line);
 
 const isWide = (code: number) =>
   (code >= 0x1100 && code <= 0x115f)
@@ -358,26 +368,27 @@ const continueLines = (frame: Frame, labels: LookLabels, width: number): string[
 function panels(frame: Frame, labels: LookLabels, width: number): string {
   const inner = width - 2;
   const nameWidth = Math.min(12, Math.max(...frame.field.map(row => displayWidth(row.name)), 4));
+  const dimmed = behind(frame);
   const sections: [string | undefined, string[]][] = [];
   if (frame.field.length > 0) {
-    sections.push([labels.battle, frame.field.map(row => fieldLine(row, labels, nameWidth))]);
+    sections.push([labels.battle, frame.field.map(row => dimmed(fieldLine(row, labels, nameWidth)))]);
   }
   if (frame.log.length > 0) {
-    sections.push([labels.log, logLines(frame.log, 4, inner - 2)]);
+    sections.push([labels.log, logLines(frame.log, 4, inner - 2).map(dimmed)]);
   }
   const options = optionRows(frame, inner - 2, (text, isSelected) =>
     isSelected ? selected(fitPlain(` ▶ ${text}`, inner - 2)) : `   ${text}`,
-  );
-  const details = frame.details.map(detail => dim(`[${detail}]`));
+  ).map(dimmed);
+  const details = frame.details.map(detail => dimmed(dim(`[${detail}]`)));
+  const below = [...(options.length > 0 ? ["", ...options] : []), ...details];
+  // The message box is titled with the name plate, where the game puts its name box
+  const messageTitle = frame.nameplate ? plate(frame.nameplate) : labels.message;
   if (frame.waiting) {
-    sections.push([
-      labels.message,
-      [...continueLines(frame, labels, inner - 2), ...(options.length > 0 ? ["", ...options] : []), ...details],
-    ]);
-  } else if (frame.prompt !== undefined && options.length + details.length === 0) {
-    // A message on its own (still typing, or shown for a moment before the next) stays in the message box,
-    // even while nothing of it is typed yet
-    sections.push([labels.message, promptLines(frame.prompt, inner - 2)]);
+    sections.push([messageTitle, [...continueLines(frame, labels, inner - 2), ...below]]);
+  } else if (frame.prompt !== undefined && (frame.nameplate || options.length + details.length === 0)) {
+    // A message on its own (still typing, or shown for a moment before the next) or one under a name plate stays in
+    // the message box, even while nothing of it is typed yet
+    sections.push([messageTitle, [...promptLines(frame.prompt, inner - 2), ...below]]);
   } else if (options.length + details.length > 0 || frame.prompt) {
     // A short question titles the box; a long one goes inside it, wrapped, so none of it is cut
     const fitsTitle = !frame.prompt || displayWidth(frame.prompt) <= inner - 6;
@@ -388,7 +399,7 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
   }
 
   const header = `${style("1;30;46", ` ${labels.title} `)} ${frame.status.map(dim).join(dim(" · "))}`;
-  const lines = [fitStyled(header, width)];
+  const lines = [fitStyled(dimmed(header), width)];
   sections.forEach(([title, rows], i) => {
     lines.push(rule(i === 0 ? "┌" : "├", title, i === 0 ? "┐" : "┤", inner), ...boxRows(rows, inner));
   });
@@ -402,12 +413,16 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
 /** B: Charm-like, no borders, only weight, colour and dimming */
 function minimal(frame: Frame, labels: LookLabels, width: number): string {
   const nameWidth = Math.min(12, Math.max(...frame.field.map(row => displayWidth(row.name)), 4));
-  const lines = [`${bold(accent(labels.title))} ${dim(frame.status.join(" · "))}`, ""];
+  const dimmed = behind(frame);
+  const lines = [dimmed(`${bold(accent(labels.title))} ${dim(frame.status.join(" · "))}`), ""];
   if (frame.field.length > 0) {
-    lines.push(...frame.field.map(row => `  ${fieldLine(row, labels, nameWidth)}`), "");
+    lines.push(...frame.field.map(row => dimmed(`  ${fieldLine(row, labels, nameWidth)}`)), "");
   }
   if (frame.log.length > 0) {
-    lines.push(...logLines(frame.log, 4, width - 2).map(line => `  ${line}`), "");
+    lines.push(...logLines(frame.log, 4, width - 2).map(line => dimmed(`  ${line}`)), "");
+  }
+  if (frame.nameplate && (frame.waiting || frame.prompt !== undefined)) {
+    lines.push(`  ${plate(frame.nameplate)}`);
   }
   if (frame.waiting) {
     lines.push(...continueLines(frame, labels, width - 2).map(line => `  ${line}`), "");
@@ -417,8 +432,8 @@ function minimal(frame: Frame, labels: LookLabels, width: number): string {
   lines.push(
     ...optionRows(frame, width - 4, (text, isSelected) =>
       isSelected ? bold(accent(`  ❯ ${text}`)) : dim(`    ${text}`),
-    ),
-    ...frame.details.map(detail => dim(`  [${detail}]`)),
+    ).map(dimmed),
+    ...frame.details.map(detail => dimmed(dim(`  [${detail}]`))),
     "",
     footerLine(frame.footer),
   );
@@ -428,6 +443,7 @@ function minimal(frame: Frame, labels: LookLabels, width: number): string {
 /** C: like the original game, the field on top and double-line boxes for the message and the options */
 function classic(frame: Frame, labels: LookLabels, width: number): string {
   const inner = width - 2;
+  const dimmed = behind(frame);
   const lines: string[] = [];
   for (const row of frame.field) {
     const { bar, numbers } = hpBar(row.hp, row.maxHp);
@@ -435,7 +451,7 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
     const hpLine = `${dim("HP")} ${bar} ${numbers}`;
     // Foes stand on the right, as on the game's field
     const indent = row.foe ? " ".repeat(Math.max(0, width - 24 - displayWidth(row.name))) : "  ";
-    lines.push(indent + nameLine, indent + hpLine);
+    lines.push(dimmed(indent + nameLine), dimmed(indent + hpLine));
   }
   lines.push(dim(` ${[labels.title, ...frame.status].join(" · ")}`));
 
@@ -447,8 +463,12 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
   const last = frame.waiting
     ? continueLines(frame, labels, inner - 2)
     : promptLines(frame.prompt ?? "", inner - 2).filter(line => stripAnsi(line));
-  const messages = [...logLines(frame.log, 2, inner - 2), ...last];
+  const messages = [...logLines(frame.log, 2, inner - 2).map(dimmed), ...last];
   if (messages.length > 0) {
+    // The name plate sits on the message box's top edge, as the game's name box does
+    if (frame.nameplate) {
+      lines.push(` ${plate(frame.nameplate)}`);
+    }
     lines.push(...box(messages));
   }
   if (frame.options.length > 0) {
@@ -459,7 +479,9 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
       }
       return isSelected ? selected(`▶${text}`) : ` ${text}`;
     };
-    lines.push(...box([...optionRows(frame, inner - 2, mark), ...frame.details.map(detail => dim(`[${detail}]`))]));
+    lines.push(
+      ...box([...optionRows(frame, inner - 2, mark), ...frame.details.map(detail => dim(`[${detail}]`))].map(dimmed)),
+    );
   }
   lines.push(footerLine(frame.footer));
   return lines.map(line => fitStyled(line, width).trimEnd()).join("\n");

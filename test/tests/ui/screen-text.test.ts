@@ -234,6 +234,17 @@ describe("UI - screen text", () => {
     await vi.waitFor(() => expect(game.scene.ui.getScreenText()).toEqual({ message: text }));
   });
 
+  it("gives the name plate of whoever speaks a dialogue line, and none once plain text replaces it", async () => {
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    await game.scene.ui.setMode(UiMode.MESSAGE);
+    const handler = game.scene.ui.getMessageHandler();
+    handler.showDialogue("Welcome!", () => {}, { name: "Tutorial" });
+    expect(game.scene.ui.getScreenText()).toMatchObject({ message: "Welcome!", nameplate: "Tutorial" });
+
+    handler.showText("Pikachu used Tackle!");
+    expect(game.scene.ui.getScreenText()?.nameplate).toBeUndefined();
+  });
+
   it("falls back to the visible text in reading order, with the cursor on the text of what the cursor image points at", async () => {
     // Rewards the wave 1 shop never sells, so each name appears once
     game.override.startingLevel(100).itemRewards([{ name: "RARE_CANDY" }, { name: "LURE" }, { name: "LEFTOVERS" }]);

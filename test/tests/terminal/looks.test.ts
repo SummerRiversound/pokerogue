@@ -190,6 +190,31 @@ describe("Terminal client - screen looks", () => {
     });
   }
 
+  const COLOUR = new RegExp(`${"\u001b"}\\[[0-9;]*m`, "g");
+  /** The colour code in force where `text` starts on the line that shows it */
+  const styleAt = (drawn: string, text: string): string | undefined => {
+    const line = drawn.split("\n").find(row => row.includes(text)) ?? "";
+    return line.slice(0, line.indexOf(text)).match(COLOUR)?.at(-1);
+  };
+
+  for (const look of LOOKS) {
+    it(`${look} shows the name plate with the message`, () => {
+      const speaking = { ...frame, waiting: true, prompt: "포켓로그에 오신 것을 환영합니다!", nameplate: "튜토리얼" };
+      const text = stripAnsi(renderLook(look, speaking, labels, 80));
+      expect(text).toContain("튜토리얼");
+      expect(text).toContain("포켓로그에 오신 것을 환영합니다!");
+    });
+
+    it(`${look} dims everything but the message while a tutorial covers the screen`, () => {
+      const tutorial = { ...frame, waiting: true, prompt: "포켓로그에 오신 것을 환영합니다!", dimmed: true };
+      const drawn = renderLook(look, tutorial, labels, 80);
+      for (const behind of ["구구", "19/22", "효과는 굉장했다!", "싸운다"]) {
+        expect(styleAt(drawn, behind)).toBe("\u001b[2m");
+      }
+      expect(styleAt(drawn, "포켓로그에 오신")).not.toBe("\u001b[2m");
+    });
+  }
+
   it("panels draws a message with no options inside a Message box, not as a box title", () => {
     const typing = { ...frame, options: [], details: [], prompt: "야생 구구는" };
     const lines = stripAnsi(renderLook("panels", typing, labels, 80)).split("\n");

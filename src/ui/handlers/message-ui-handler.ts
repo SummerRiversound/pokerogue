@@ -346,11 +346,14 @@ export abstract class MessageUiHandler extends AwaitableUiHandler {
     if (!message) {
       return {};
     }
+    const nameplate = this.nameBoxContainer?.visible ? stripScreenTextFormatting(this.nameText.text) : "";
     // The box types the text out a character at a time; a formatting tag cut off halfway is not shown yet
     const shown = this.message.text;
-    return shown === this.fullText
-      ? { message }
-      : { message, typed: stripScreenTextFormatting(shown.replace(/\[[^\]]*$/, "")) };
+    return {
+      message,
+      ...(shown === this.fullText ? {} : { typed: stripScreenTextFormatting(shown.replace(/\[[^\]]*$/, "")) }),
+      ...(nameplate ? { nameplate } : {}),
+    };
   }
 
   clear() {

@@ -11,6 +11,11 @@ export interface ScreenText {
   /** While the message box is still typing {@linkcode message} out, the part of it shown so far */
   typed?: string;
   /**
+   * The name on the message box's name plate, while it shows one: who speaks a line of dialogue (a tutorial, a
+   * trainer), or the reward {@linkcode message} describes
+   */
+  nameplate?: string;
+  /**
    * The selectable options, in cursor order.
    * For a screen with no description of its own, every visible text in reading order instead.
    */
