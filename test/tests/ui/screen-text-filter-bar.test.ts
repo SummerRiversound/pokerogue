@@ -136,11 +136,12 @@ describe("UI - screen text of the starter screen's filter bar", () => {
     const numFilters = handler["filterBar"].numFilters;
     const starters = handler["filteredStarterIds"].length;
     expect(screen?.options?.slice(0, numFilters)).toEqual(["Gen", "Type", "Caught", "Unlocks", "Misc", "Sort"]);
-    expect(screen?.options?.slice(-2)).toEqual(["Random", "Start"]);
+    const rows = Math.min(9, Math.ceil(starters / 9));
+    expect(screen?.options?.slice(-rows)).toEqual(["Random", ...new Array(rows - 2).fill(""), "Start"]);
     expect(screen?.groups).toEqual([
       { count: numFilters, columns: numFilters },
       { count: starters, columns: 9, shownRows: { first: handler["scrollCursor"], count: 9 } },
-      { count: 2, columns: 1 },
+      { count: rows, columns: 1, beside: true },
     ]);
 
     press(Button.DOWN);

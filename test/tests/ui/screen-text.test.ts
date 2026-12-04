@@ -112,7 +112,7 @@ describe("UI - screen text", () => {
     game.scene.ui.processInput(Button.CANCEL);
   });
 
-  it("describes the starter grid by name, then Start and Random, with the cursor on the highlighted starter", async () => {
+  it("describes the filter bar, the starter grid under it and the Random/Start column beside it, as on screen", async () => {
     await game.runToTitle();
     game.onNextPrompt("TitlePhase", UiMode.TITLE, () => {
       const titlePhase = game.scene.phaseManager.getCurrentPhase() as TitlePhase;
@@ -124,15 +124,19 @@ describe("UI - screen text", () => {
     await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.STARTER_SELECT));
 
     const first = game.scene.ui.getScreenText();
-    const starterId = handler["filteredStarterIds"][first?.cursor ?? -1];
+    const filters = handler["filterBar"].numFilters;
+    const starters = handler["filteredStarterIds"].length;
+    const starterId = handler["filteredStarterIds"][(first?.cursor ?? -1) - filters];
     expect(first?.options?.[first.cursor ?? -1]).toMatch(
       new RegExp(`^${speciesDataRegistry.getSpecies(starterId).name} `),
     );
-    // With no party yet, the column beside the grid holds Random above Start, as on screen
-    expect(first?.options?.slice(-2)).toEqual(["Random", "Start"]);
+    // With no party yet, Random sits level with the grid's first row and Start with its last, gaps between
+    const rows = Math.min(9, Math.ceil(starters / 9));
+    expect(first?.options?.slice(-rows)).toEqual(["Random", ...new Array(rows - 2).fill(""), "Start"]);
     expect(first?.groups).toEqual([
-      { count: handler["filteredStarterIds"].length, columns: 9, shownRows: { first: 0, count: 9 } },
-      { count: 2, columns: 1 },
+      { count: filters, columns: filters },
+      { count: starters, columns: 9, shownRows: { first: 0, count: 9 } },
+      { count: rows, columns: 1, beside: true },
     ]);
 
     game.scene.ui.processInput(Button.RIGHT);

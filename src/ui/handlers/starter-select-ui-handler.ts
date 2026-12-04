@@ -2143,10 +2143,11 @@ export class StarterSelectUiHandler extends MessageUiHandler {
   }
 
   /**
-   * Lists every starter the filters let through (name and cost; `-` for one not caught yet, shown as a silhouette)
-   * as the nine-column grid it scrolls through, then the column beside it from top to bottom: Random, the chosen
-   * party and Start. The party's total cost is a detail. While the cursor is in the filter bar, the bar comes first
-   * as one row of filters, then the open filter's options as a list, each with its state mark.
+   * Lists the screen as the game lays it out: the filter bar on top (with the open filter's options under it, each
+   * with its state mark), then every starter the filters let through (name and cost; `-` for one not caught yet,
+   * shown as a silhouette) as the nine-column grid it scrolls through, and beside it the column of Random, the chosen
+   * party and Start. Each sits level with the grid row its Left and Right arrows lead to: Random the first row,
+   * party member `i` row `i + 1`, Start the last shown row. The party's total cost is a detail.
    */
   public override getScreenText(): ScreenText | undefined {
     const nameOf = (starterId: StarterSpeciesId) => speciesDataRegistry.getSpecies(starterId).name;
@@ -2158,47 +2159,47 @@ export class StarterSelectUiHandler extends MessageUiHandler {
     const party = this.partyStarterIds.map(
       starterId => `✓ ${nameOf(starterId)} ${globalScene.gameData.getSpeciesStarterValue(starterId)}`,
     );
-    const column = [i18next.t("starterSelectUiHandler:randomize"), ...party, i18next.t("common:start")];
-
-    let cursor = this.scrollCursor * COLUMNS + this.cursor;
-    if (this.randomCursorObj.visible) {
-      cursor = starters.length;
-    } else if (this.partyCursorObj.visible) {
-      cursor = starters.length + 1 + this.partyIconsCursorIndex;
-    } else if (this.startCursorObj.visible) {
-      cursor = starters.length + column.length - 1;
-    }
-
-    const groups = [
-      { count: starters.length, columns: COLUMNS, shownRows: { first: this.scrollCursor, count: ROWS } },
-      { count: column.length, columns: 1 },
+    const shownRows = Math.min(ROWS, Math.ceil(starters.length / COLUMNS));
+    const gaps = Math.max(0, shownRows - 2 - party.length);
+    const column = [
+      i18next.t("starterSelectUiHandler:randomize"),
+      ...party,
+      ...new Array<string>(gaps).fill(""),
+      i18next.t("common:start"),
     ];
-    const screen = {
-      ...super.getScreenText(),
-      options: [...starters, ...column],
-      cursor,
-      groups,
-      details: [this.valueLimitLabel.text],
-    };
-    if (!this.filterMode) {
-      return screen;
-    }
 
     const filters = this.filterBar.getLabelTexts();
     const filterColumn = this.filterBar.getColumn(this.filterBarCursor);
-    const dropDown = this.filterBar.openDropDown ? this.filterBar.getFilter(filterColumn) : undefined;
+    const dropDown =
+      this.filterMode && this.filterBar.openDropDown ? this.filterBar.getFilter(filterColumn) : undefined;
     const dropDownOptions =
       dropDown?.options.map(option => describeDropDownOption(filterColumn, dropDown, option)) ?? [];
-    return {
-      ...screen,
-      options: [...filters, ...dropDownOptions, ...screen.options],
+    const gridStart = filters.length + dropDownOptions.length;
+    const columnStart = gridStart + starters.length;
+
+    let cursor = gridStart + this.scrollCursor * COLUMNS + this.cursor;
+    if (this.filterMode) {
       // A dropdown that has not been moved in yet hides its cursor, leaving the bar's
-      cursor: dropDown && dropDown.cursor >= 0 ? filters.length + dropDown.cursor : this.filterBarCursor,
+      cursor = dropDown && dropDown.cursor >= 0 ? filters.length + dropDown.cursor : this.filterBarCursor;
+    } else if (this.randomCursorObj.visible) {
+      cursor = columnStart;
+    } else if (this.partyCursorObj.visible) {
+      cursor = columnStart + 1 + this.partyIconsCursorIndex;
+    } else if (this.startCursorObj.visible) {
+      cursor = columnStart + column.length - 1;
+    }
+
+    return {
+      ...super.getScreenText(),
+      options: [...filters, ...dropDownOptions, ...starters, ...column],
+      cursor,
       groups: [
         { count: filters.length, columns: filters.length },
         ...(dropDown ? [{ count: dropDownOptions.length, columns: 1 }] : []),
-        ...groups,
+        { count: starters.length, columns: COLUMNS, shownRows: { first: this.scrollCursor, count: ROWS } },
+        { count: column.length, columns: 1, beside: true },
       ],
+      details: [this.valueLimitLabel.text],
     };
   }
 

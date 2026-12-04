@@ -130,6 +130,31 @@ describe("Terminal client - screen looks", () => {
       expect(text).not.toContain("…");
     });
 
+    it(`${look} draws a group marked beside to the right of the one before it, row for row, with gaps blank`, () => {
+      const grid = {
+        ...frame,
+        options: ["이상해씨 1", "파이리 1", "꼬부기 1", "캐터피 1", "랜덤", "", "시작"],
+        groups: [
+          { count: 4, columns: 2 },
+          { count: 3, columns: 1, beside: true },
+        ],
+        cursor: 6,
+      };
+      for (const width of [80, 160]) {
+        const lines = stripAnsi(renderLook(look, grid, labels, width)).split("\n");
+        for (const line of lines) {
+          expect(displayWidth(line)).toBeLessThanOrEqual(width);
+        }
+        expect(lines.find(line => line.includes("이상해씨 1"))).toMatch(/파이리 1\s+랜덤/);
+        // The gap leaves the second row's side empty; Start sits beside nothing, under the grid's rows
+        expect(lines.find(line => line.includes("꼬부기 1"))).toMatch(/캐터피 1\s*[│║]?\s*$/);
+        expect(lines.find(line => line.includes("시작"))).toMatch(/▶시작/);
+        expect(lines.findIndex(line => line.includes("시작"))).toBe(
+          lines.findIndex(line => line.includes("꼬부기 1")) + 1,
+        );
+      }
+    });
+
     it(`${look} draws a two-column group such as the command menu as two rows of two`, () => {
       const lines = stripAnsi(renderLook(look, { ...frame, groups: [{ count: 4, columns: 2 }] }, labels, 80)).split(
         "\n",
