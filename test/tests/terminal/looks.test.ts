@@ -155,6 +155,22 @@ describe("Terminal client - screen looks", () => {
       }
     });
 
+    it(`${look} draws only the shown rows of a scrolling list group, marking the rows above and below`, () => {
+      const options = Array.from({ length: 30 }, (_, i) => `항목 ${i}`);
+      const list = {
+        ...frame,
+        options,
+        groups: [{ count: 30, columns: 1, shownRows: { first: 10, count: 5 } }],
+        cursor: 12,
+      };
+      const text = stripAnsi(renderLook(look, list, labels, 80));
+      for (let i = 10; i < 15; i++) {
+        expect(text).toContain(`항목 ${i}`);
+      }
+      expect(text).not.toMatch(/항목 (9|15)\b/);
+      expect(text.match(/…/g)?.length).toBeGreaterThanOrEqual(2);
+    });
+
     it(`${look} draws a two-column group such as the command menu as two rows of two`, () => {
       const lines = stripAnsi(renderLook(look, { ...frame, groups: [{ count: 4, columns: 2 }] }, labels, 80)).split(
         "\n",
