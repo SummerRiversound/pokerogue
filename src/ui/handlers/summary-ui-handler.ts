@@ -536,10 +536,11 @@ export class SummaryUiHandler extends UiHandler {
     if (this.pokemon.status || this.pokemon.pokerus) {
       this.showStatus(!fromSummary);
       this.status.setFrame(this.pokemon.status ? StatusEffect[this.pokemon.status.effect].toLowerCase() : "pokerus");
-      // Read with its label, which it sits right of
+      // Read with its label, which it sits right of; Pokérus by the filter bar's word for it. A status with no words
+      // (fainting) leaves the text empty, which drops the label too
       this.iconTexts.set(
         this.statusLabel,
-        this.pokemon.status ? getStatusEffectDescriptor(this.pokemon.status.effect) : "",
+        this.pokemon.status ? getStatusEffectDescriptor(this.pokemon.status.effect) : i18next.t("filterBar:pokerus"),
       );
     } else {
       this.hideStatus(!fromSummary);
@@ -1580,7 +1581,11 @@ export class SummaryUiHandler extends UiHandler {
       const shown = typeof obj.text === "string" ? unslash(stripScreenTextFormatting(obj.text)) : "";
       // The dex number sits after a pixel-text "No" image, so it is named as the Pokédex names it
       const number = obj === this.numberText && shown && i18next.t("pokedexUiHandler:pokemonNumber", { dexNo: shown });
-      const text = number || [shown && labels.get(obj), shown, this.iconTexts.get(obj)].filter(Boolean).join(" ");
+      // A label whose icon has no words (a fainted member's status) says nothing on its own
+      const text =
+        this.iconTexts.get(obj) === ""
+          ? ""
+          : number || [shown && labels.get(obj), shown, this.iconTexts.get(obj)].filter(Boolean).join(" ");
       if (text) {
         const row = Math.round(y / 4);
         const column =
