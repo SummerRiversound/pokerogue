@@ -64,7 +64,7 @@ All three share the same emphasis: HP bars turn green, yellow and red at the gam
 | `POKEROGUE_TERM_SAVE`  | `~/.pokerogue-term/local-storage.json` | Where settings and saves are kept                             |
 | `POKEROGUE_TERM_INPUT` | none                                   | Play from a file of steps instead of the keyboard (see below) |
 
-Errors are written to `~/.pokerogue-term/errors.log`. Output that is not a terminal (written to a file) is plain text without colour.
+Errors are written to `~/.pokerogue-term/errors.log`. Output that is not a terminal (written to a file) is plain text without colour: every frame that differs from the one before, after a `---------- 12.34s` line giving the seconds since the client started, so a run's pacing can be read back.
 
 An input file has one step per line: a key (`enter`, `back`, `up`, `down`, `left`, `right`, or text to type), `wait <text>` to wait until the screen shows the text, `<key> until <text>` to keep pressing the key until it does, or `click <text>` to click the first option whose text contains it.
 
@@ -72,6 +72,7 @@ An input file has one step per line: a key (`enter`, `back`, `up`, `down`, `left
 
 - `browser-env.ts` recreates the browser the game expects in Node: jsdom for the page, files served from `locales/` and `assets/` for its downloads, and a file for its browser storage.
 - `play.ts` boots the game with the test suite's stand-ins for Phaser's renderer (`test/framework/game-wrapper.ts` and `test/mocks/`), then draws `UI#getScreenText` and turns keys into game buttons.
+- The game runs at its own pace, as in the browser: its timers wait their real delay and its tweens (`timed-tweens.ts`) their delay and duration, both scaled by the game speed setting. The test suite's stand-ins finish both at once instead.
 - Every screen is drawn in the game's own layout, so an arrow visibly moves the cursor where the game moves it. A screen says how its options sit (`ScreenText.groups`): grids and lists top to bottom, a group drawn beside the one before it (the starter screen's Random / party / Start column right of the grid), empty options as gaps that keep a cell level with the row its arrows lead to, and the rows a scrolling list shows. Screens laid out this way: starter select and its filter bar, the command menu (with Terastallize), moves, targets, party and summary, rewards and shop, mystery encounters, option lists, settings, challenges, save slots, egg gacha, egg list and hatch summary, the Pokédex and its pages, achievements, game stats, run history and run info. Other screens fall back to every visible text in reading order.
 - The cursor drawn is always the game's own: arrows go straight to the game. A mouse click and `/` search move it by pressing the game's arrows.
 - Screens that do not describe themselves yet fall back to every text they show, in reading order.
