@@ -15,6 +15,16 @@ export interface ScreenText {
   options?: string[];
   /** Index into {@linkcode options} of the highlighted option */
   cursor?: number;
+  /**
+   * How the screen lays out its options: runs of {@linkcode options}, in order, each drawn as `columns` cells a row
+   * (1 for a list). Without groups the options are one list.
+   */
+  groups?: {
+    count: number;
+    columns: number;
+    /** The rows the screen shows when it scrolls the group: the first one and how many */
+    shownRows?: { first: number; count: number };
+  }[];
   /** Other text shown beside the options, such as what has been chosen so far */
   details?: string[];
 }

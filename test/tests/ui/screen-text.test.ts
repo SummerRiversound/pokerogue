@@ -7,9 +7,38 @@ import { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
 import type { TitlePhase } from "#phases/title-phase";
 import { GameManager } from "#test/framework/game-manager";
+import type { ModifierSelectUiHandler } from "#ui/modifier-select-ui-handler";
 import type { StarterSelectUiHandler } from "#ui/starter-select-ui-handler";
+import type { ScreenText } from "#ui/ui-handler";
 import Phaser from "phaser";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOOKS, renderLook, stripAnsi } from "../../../scripts/terminal/looks";
+
+const labels = { title: "", battle: "", log: "", message: "", actions: "", you: "", foe: "", next: "" };
+
+/**
+ * Draw the screen in every look, 80 columns wide, and read back the highlighted option's text: the last
+ * one marked ▶, since a cut grid cell is followed by its full text.
+ */
+function drawnCursor(screen: ScreenText | undefined): string | undefined {
+  const drawn = LOOKS.map(look => {
+    const frame = {
+      status: [],
+      field: [],
+      log: [],
+      options: screen?.options ?? [],
+      ...(screen?.cursor === undefined ? {} : { cursor: screen.cursor }),
+      ...(screen?.groups ? { groups: screen.groups } : {}),
+      details: [],
+      waiting: false,
+      footer: { kind: "notice", text: "" } as const,
+    };
+    const marked = stripAnsi(renderLook(look, frame, labels, 80)).match(/[▶❯] ?\S+(?: \S+)*/g);
+    return marked?.at(-1)?.replace(/^[▶❯] ?/, "");
+  });
+  expect(new Set(drawn).size).toBe(1);
+  return drawn[0];
+}
 
 describe("UI - screen text", () => {
   let phaserGame: Phaser.Game;
@@ -39,7 +68,17 @@ describe("UI - screen text", () => {
       message: "What will Pikachu do?",
       options: ["Fight", "Ball", "Pokémon", "Run"],
       cursor: 0,
+      groups: [{ count: 4, columns: 2 }],
     });
+  });
+
+  it("draws the command menu's cursor where the game's arrows put it in its two-by-two box", async () => {
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    const commands = ["Fight", "Ball", "Pokémon", "Run"];
+    for (const button of [Button.RIGHT, Button.DOWN, Button.LEFT, Button.UP]) {
+      game.scene.ui.processInput(button);
+      expect(drawnCursor(game.scene.ui.getScreenText())).toBe(commands[game.scene.ui.getHandler().getCursor()]);
+    }
   });
 
   it("describes the move menu with each move's PP and empty slots", async () => {
@@ -89,10 +128,50 @@ describe("UI - screen text", () => {
     expect(first?.options?.[first.cursor ?? -1]).toMatch(
       new RegExp(`^${speciesDataRegistry.getSpecies(starterId).name} `),
     );
-    expect(first?.options?.slice(-2)).toEqual(["Start", "Random"]);
+    // With no party yet, the column beside the grid holds Random above Start, as on screen
+    expect(first?.options?.slice(-2)).toEqual(["Random", "Start"]);
+    expect(first?.groups).toEqual([
+      { count: handler["filteredStarterIds"].length, columns: 9, shownRows: { first: 0, count: 9 } },
+      { count: 2, columns: 1 },
+    ]);
 
     game.scene.ui.processInput(Button.RIGHT);
     expect(game.scene.ui.getScreenText()?.cursor).toBe((first?.cursor ?? -1) + 1);
+  });
+
+  it("draws the starter screen's cursor where the game's arrows put it, in the grid and beside it", async () => {
+    // A save with every starter caught, so the grid has more rows than it shows at once
+    await game.importData("./test/utils/saves/everything.prsv");
+    await game.runToTitle();
+    game.onNextPrompt("TitlePhase", UiMode.TITLE, () => {
+      const titlePhase = game.scene.phaseManager.getCurrentPhase() as TitlePhase;
+      titlePhase.gameMode = GameModes.CLASSIC;
+      titlePhase.end();
+    });
+    await game.phaseInterceptor.to("SelectStarterPhase");
+    const handler = game.scene.ui.getHandler() as StarterSelectUiHandler;
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.STARTER_SELECT));
+
+    // What the game highlights, read from its own cursor images
+    const highlighted = (): string => {
+      if (handler["randomCursorObj"].visible) {
+        return "Random";
+      }
+      if (handler["startCursorObj"].visible) {
+        return "Start";
+      }
+      const index = handler["scrollCursor"] * 9 + handler.getCursor();
+      return speciesDataRegistry.getSpecies(handler["filteredStarterIds"][index]).name;
+    };
+    // Right along the first row and off its end onto Random, back into the grid, then down past the
+    // ninth row so the grid scrolls, and across
+    const presses = [...new Array(9).fill(Button.RIGHT), Button.LEFT, ...new Array(10).fill(Button.DOWN), Button.LEFT];
+    for (const button of presses) {
+      game.scene.ui.processInput(button);
+      // A starter not caught yet is drawn as a silhouette, `-`
+      expect(drawnCursor(game.scene.ui.getScreenText())).toMatch(new RegExp(`^(${highlighted()}( \\d+)?|-)$`));
+    }
+    expect(handler["scrollCursor"]).toBeGreaterThan(0);
   });
 
   it("describes the party as each member's row then Cancel, and a member's menu once one is picked", async () => {
@@ -145,14 +224,54 @@ describe("UI - screen text", () => {
     const handler = game.scene.ui.getHandler();
     await vi.waitFor(() => expect(handler["awaitingActionInput"]).toBe(true));
 
-    const { options = [], cursor = -1 } = game.scene.ui.getScreenText() ?? {};
+    // The reward screen describes itself; ask for the fallback it would otherwise get
+    const fallback = (): ScreenText => game.scene.ui["getVisibleText"]();
+    const { options = [], cursor = -1 } = fallback();
     const rewards = ["Rare Candy", "Lure", "Leftovers"].map(name => options.indexOf(name));
     expect(rewards).not.toContain(-1);
     expect(rewards).toEqual([...rewards].sort((a, b) => a - b));
     expect(options[cursor]).toBe("Rare Candy");
 
     game.scene.ui.processInput(Button.RIGHT);
-    const moved = game.scene.ui.getScreenText();
+    const moved = fallback();
     expect(moved?.options?.[moved.cursor ?? -1]).toBe("Lure");
+  });
+
+  it("draws the reward screen's cursor where the game's arrows put it: shop rows, rewards, then buttons", async () => {
+    // From wave 81 the shop sells more than one row holds
+    game.override
+      .startingWave(81)
+      .disableTrainerWaves()
+      .startingLevel(100)
+      .itemRewards([{ name: "RARE_CANDY" }, { name: "LURE" }, { name: "LEFTOVERS" }]);
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    game.move.select(MoveId.TACKLE);
+    await game.doKillOpponents();
+    await game.phaseInterceptor.to("SelectModifierPhase");
+    const handler = game.scene.ui.getHandler() as ModifierSelectUiHandler;
+    await vi.waitFor(() => expect(handler["awaitingActionInput"]).toBe(true));
+
+    const screen = game.scene.ui.getScreenText();
+    const shopCount = handler.shopOptionsRows.flat().length;
+    expect(handler.shopOptionsRows).toHaveLength(2);
+    expect(screen?.groups?.map(group => group.count).slice(0, 2)).toEqual([shopCount, 3]);
+    expect(screen?.options?.slice(shopCount, shopCount + 3)).toEqual(["Rare Candy", "Lure", "Leftovers"]);
+
+    // What the game highlights, read from its own row and column
+    const buttons = ["Reroll", "Manage Items", "Check Team", "Lock Rarities"];
+    const highlighted = (): string => {
+      const row = handler["rowCursor"];
+      const column = handler.getCursor();
+      if (row === 0) {
+        return buttons[column];
+      }
+      const items = row === 1 ? handler.options : handler.shopOptionsRows.at(-(row - 1))!;
+      return items[column].modifierTypeOption.type!.name;
+    };
+    for (const button of [Button.RIGHT, Button.UP, Button.LEFT, Button.UP, Button.UP, Button.RIGHT, Button.DOWN]) {
+      game.scene.ui.processInput(button);
+      // A shop item's cell carries its price after the name
+      expect(drawnCursor(game.scene.ui.getScreenText())).toMatch(new RegExp(`^${highlighted()}( ₽[\\d,]+)?`));
+    }
   });
 });

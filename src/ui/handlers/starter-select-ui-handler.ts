@@ -2107,9 +2107,9 @@ export class StarterSelectUiHandler extends MessageUiHandler {
   }
 
   /**
-   * Lists every starter the filters let through (name and cost; `-` for one not caught yet, shown as a silhouette),
-   * then Start and Random, with the chosen party and its total cost as details.
-   * The filter bar has no description of its own yet.
+   * Lists every starter the filters let through (name and cost; `-` for one not caught yet, shown as a silhouette)
+   * as the nine-column grid it scrolls through, then the column beside it from top to bottom: Random, the chosen
+   * party and Start. The party's total cost is a detail. The filter bar has no description of its own yet.
    */
   public override getScreenText(): ScreenText | undefined {
     if (this.filterMode) {
@@ -2121,22 +2121,30 @@ export class StarterSelectUiHandler extends MessageUiHandler {
         ? `${nameOf(starterId)} ${globalScene.gameData.getSpeciesStarterValue(starterId)}`
         : "-",
     );
-    // The chosen party, marked ✓, sits between the starters and the buttons as it does on screen
     const party = this.partyStarterIds.map(
       starterId => `✓ ${nameOf(starterId)} ${globalScene.gameData.getSpeciesStarterValue(starterId)}`,
     );
-    const options = [...starters, ...party, i18next.t("common:start"), i18next.t("starterSelectUiHandler:randomize")];
+    const column = [i18next.t("starterSelectUiHandler:randomize"), ...party, i18next.t("common:start")];
 
     let cursor = this.scrollCursor * COLUMNS + this.cursor;
-    if (this.partyCursorObj.visible) {
-      cursor = starters.length + this.partyIconsCursorIndex;
+    if (this.randomCursorObj.visible) {
+      cursor = starters.length;
+    } else if (this.partyCursorObj.visible) {
+      cursor = starters.length + 1 + this.partyIconsCursorIndex;
     } else if (this.startCursorObj.visible) {
-      cursor = starters.length + party.length;
-    } else if (this.randomCursorObj.visible) {
-      cursor = starters.length + party.length + 1;
+      cursor = starters.length + column.length - 1;
     }
 
-    return { ...super.getScreenText(), options, cursor, details: [this.valueLimitLabel.text] };
+    return {
+      ...super.getScreenText(),
+      options: [...starters, ...column],
+      cursor,
+      groups: [
+        { count: starters.length, columns: COLUMNS, shownRows: { first: this.scrollCursor, count: ROWS } },
+        { count: column.length, columns: 1 },
+      ],
+      details: [this.valueLimitLabel.text],
+    };
   }
 
   public override processInput(button: Button): boolean {

@@ -28,16 +28,15 @@ npm run term
 
 It plays from a bundle in `dist/terminal/`, which starts in about 2 seconds. The bundle is rebuilt (about 5 seconds) whenever it is missing or older than the code it is built from. `npm run term:dev` runs the TypeScript sources directly instead, with no bundle, and takes about 10 seconds to start.
 
-| Key                    | Does                                                                                      |
-| ---------------------- | ----------------------------------------------------------------------------------------- |
-| Up / Down (W / S)      | Move one row in the list on screen                                                        |
-| Left / Right (A / D)   | Move ten rows; in a two-by-two box (the classic look's commands) move across              |
-| Space / Z / Enter      | Select, or continue a message                                                             |
-| Enter (starter screen) | Start the run with the chosen party, as in the game                                       |
-| Esc / X / Backspace    | Go back (on the starter screen, drop the last party member)                               |
-| `/`                    | Search the list on screen; type part of a name and press Enter (again for the next match) |
-| T                      | Switch to the next look                                                                   |
-| Q / Ctrl+C             | Quit                                                                                      |
+| Key                    | Does                                                                                   |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| Arrows (W / A / S / D) | Move the cursor, exactly as the game's arrows do                                       |
+| Space / Z / Enter      | Select, or continue a message                                                          |
+| Enter (starter screen) | Start the run with the chosen party, as in the game                                    |
+| Esc / X / Backspace    | Go back (on the starter screen, drop the last party member)                            |
+| `/`                    | Search the cursor's group (the starter grid, say); type part of a name and press Enter |
+| T                      | Switch to the next look                                                                |
+| Q / Ctrl+C             | Quit                                                                                   |
 
 The letter keys also work with a Korean input method on.
 
@@ -70,6 +69,7 @@ An input file has one step per line: a key (`enter`, `back`, `up`, `down`, `left
 
 - `browser-env.ts` recreates the browser the game expects in Node: jsdom for the page, files served from `locales/` and `assets/` for its downloads, and a file for its browser storage.
 - `play.ts` boots the game with the test suite's stand-ins for Phaser's renderer (`test/framework/game-wrapper.ts` and `test/mocks/`), then draws `UI#getScreenText` and turns keys into game buttons.
+- A screen can say how its options are laid out (`ScreenText.groups`): the starter grid nine to a row, the reward screen's shop, rewards and buttons, the command menu two by two. The client draws each group as the same grid, so the cursor it draws is always the game's own; search walks to a match with the game's arrows.
 - Screens that do not describe themselves yet fall back to every text they show, in reading order.
 - `loading.ts` draws the loading screen from the very first moment, before the game's files load.
 - `start.mjs` rebuilds the bundle when needed and runs it. The bundle (`vite build --ssr` with `vite.config.ts` here) takes every dependency in except jsdom, so Node never has to load the CommonJS ones itself.
