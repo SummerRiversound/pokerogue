@@ -331,13 +331,19 @@ const rule = (left: string, title: string | undefined, right: string, inner: num
   return `${border(`${left}─ `)}${bold(shown)} ${border(`${fill}${right}`)}`;
 };
 
-/** Cut a cell's text to `width`, keeping a last word with a number in it (a cost, a price) whole */
+/**
+ * Cut a cell's text to `width`, keeping a last word with a number in it (a cost, a price) whole, unless that would
+ * leave less than two letters of the rest: then the number goes, as a name cut to one letter says nothing (the
+ * highlighted cell's full text is shown under its grid)
+ */
 function cutCell(text: string, width: number): string {
   const [, name, tail] = /^(.*) (\S*\d\S*)$/.exec(text) ?? [];
-  if (displayWidth(text) <= width || tail === undefined || displayWidth(tail) + 3 > width) {
+  if (displayWidth(text) <= width || tail === undefined) {
     return cut(text, width);
   }
-  return `${cut(name, width - displayWidth(tail) - 1)} ${tail}`;
+  const room = width - displayWidth(tail) - 1;
+  const twoLetters = displayWidth(Array.from(name).slice(0, 2).join(""));
+  return room > twoLetters ? `${cut(name, room)} ${tail}` : cut(name, width);
 }
 
 /**
@@ -394,14 +400,16 @@ function optionsBesideDetails(
 }
 
 /**
- * A group of two or more columns as rows of equal cells, the highlighted cell marked ▶; when that cell's text
- * had to be cut, it follows in full on a line of its own.
+ * A group of two or more columns as rows of equal cells, the highlighted cell marked as the look marks it; when
+ * that cell's text had to be cut, it follows in full on a line of its own.
  */
 function gridRows(
   frame: Frame,
   group: OptionGroup,
   start: number,
   width: number,
+  /** Draws the highlighted cell, one column wider than its text, the mark first */
+  cursorCell: (text: string) => string,
   /** Where to put the cut cell's full text instead of under the grid (a band beside others puts it under them all) */
   fullTexts?: string[],
 ): string[] {
@@ -432,7 +440,7 @@ function gridRows(
       } else if (frame.waiting) {
         cells.push(hit(index, dim(` ${shown}`)));
       } else if (index === frame.cursor) {
-        cells.push(hit(index, selected(`▶${shown}`)));
+        cells.push(hit(index, cursorCell(shown)));
         cutText = cutCell(text, cellWidth - 1) === text ? undefined : text;
       } else {
         cells.push(hit(index, ` ${shown}`));
@@ -451,7 +459,12 @@ function gridRows(
  * While the game waits for Enter the options cannot be used, so they are all dimmed and none is highlighted;
  * otherwise `mark` draws each list row.
  */
-function optionRows(frame: Frame, width: number, mark: (text: string, isSelected: boolean) => string): string[] {
+function optionRows(
+  frame: Frame,
+  width: number,
+  mark: (text: string, isSelected: boolean) => string,
+  cursorCell: (text: string) => string = text => selected(`▶${text}`),
+): string[] {
   const listRow = (entry: number | "gap") => {
     if (entry === "gap") {
       return dim(fitPlain("  …", width));
@@ -480,9 +493,9 @@ function optionRows(frame: Frame, width: number, mark: (text: string, isSelected
     const [{ group, start: first }] = band;
     let rows: string[];
     if (band.length > 1) {
-      rows = sideBySide(frame, band, width);
+      rows = sideBySide(frame, band, width, cursorCell);
     } else if (group.columns > 1) {
-      rows = gridRows(frame, group, first, width);
+      rows = gridRows(frame, group, first, width, cursorCell);
     } else {
       const { first: top, count } = group.shownRows ?? { first: 0, count: group.count };
       const shown = Math.max(0, Math.min(count, group.count - top));
@@ -496,13 +509,25 @@ function optionRows(frame: Frame, width: number, mark: (text: string, isSelected
   });
 }
 
-/** A band of groups side by side: each group after the first as wide as its longest option, the first the rest */
-function sideBySide(frame: Frame, band: { group: OptionGroup; start: number }[], width: number): string[] {
+/**
+ * A band of groups side by side: each group after the first as wide as its longest option, the first the rest. A
+ * list beside a grid is at least as wide as a grid cell's text and a mark (the starter screen's party column takes
+ * the grid's names), so the grid stays in place as the list fills.
+ */
+function sideBySide(
+  frame: Frame,
+  band: { group: OptionGroup; start: number }[],
+  width: number,
+  cursorCell: (text: string) => string,
+): string[] {
   const gap = 2;
-  const sideWidths = band.slice(1).map(({ group, start }) => {
-    const longest = Math.max(...frame.options.slice(start, start + group.count).map(displayWidth), 1);
-    // Each cell: the ▶ mark, the longest option, and a space before the next cell
-    return Math.min(Math.floor(width * 0.4), group.columns * (longest + 2));
+  const longestOf = ({ group, start }: { group: OptionGroup; start: number }) =>
+    Math.max(...frame.options.slice(start, start + group.count).map(displayWidth), 1);
+  const gridCell = band[0].group.columns > 1 ? longestOf(band[0]) + 2 : 0;
+  const sideWidths = band.slice(1).map(part => {
+    const longest = Math.max(longestOf(part), part.group.columns === 1 ? gridCell : 0);
+    // Each cell: the mark, the longest option, and a space before the next cell
+    return Math.min(Math.floor(width * 0.4), part.group.columns * (longest + 2));
   });
   const widths = [width - sideWidths.reduce((total, w) => total + w + gap, 0), ...sideWidths];
   // A scrolled grid starts with a `…` line; push the others down by it so first rows stay level
@@ -511,7 +536,7 @@ function sideBySide(frame: Frame, band: { group: OptionGroup; start: number }[],
   const fullTexts: string[] = [];
   const blocks = band.map(({ group, start }, i) => [
     ...new Array(Math.max(...leads) - leads[i]).fill(""),
-    ...gridRows(frame, group, start, widths[i], fullTexts),
+    ...gridRows(frame, group, start, widths[i], cursorCell, fullTexts),
   ]);
   const height = Math.max(...blocks.map(block => block.length));
   // The first group takes only the room it was drawn in, so the ones beside it stay close on a wide screen
@@ -546,8 +571,11 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
   const inner = width - 2;
   const columns = fieldColumns(frame.field);
   const dimmed = behind(frame);
-  /** A section's title and rows; `split` marks a section of two columns, at that many columns in, with a title of its own */
-  const sections: [string | undefined, string[], ({ at: number; title: string } | undefined)?][] = [];
+  /**
+   * A section's title and rows; `split` marks a section of two columns, at that many columns in, with a title of its
+   * own, from its row `from` on (a rule across the section starts the columns there; from the top by default)
+   */
+  const sections: [string | undefined, string[], ({ at: number; title: string; from?: number } | undefined)?][] = [];
   const fieldRows = [
     ...frame.field.flatMap(row => fieldLines(row, labels, columns)),
     ...sideItemLines(frame, labels),
@@ -587,21 +615,29 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
   const below = [...(options.length > 0 ? ["", ...options] : []), ...details];
   // The message box is titled with the name plate, where the game puts its name box
   const messageTitle = frame.nameplate ? plate(frame.nameplate) : labels.message;
-  // The divider between options and details meets the borders when the options open their box
+  // The divider between options and details meets the borders: a rule under the lines above the options starts it
   const split = beside && { at: beside.optionsWidth + 2, title: "" };
+  /** The section's rows: its lines on top, then the options with their details beside or under them */
+  const under = (head: string[]) => (besideRows ? [...head, ...besideRows] : [...head, ...below]);
+  const splitUnder = (head: string[]) => split && { ...split, from: head.length };
   if (frame.waiting) {
-    sections.push([messageTitle, [...continueLines(frame, labels, inner - 2), ...below]]);
+    const head = continueLines(frame, labels, inner - 2);
+    sections.push([messageTitle, under(head), splitUnder(head)]);
   } else if (frame.prompt !== undefined && (frame.nameplate || options.length + details.length === 0)) {
     // A message on its own (still typing, or shown for a moment before the next) or one under a name plate stays in
     // the message box, even while nothing of it is typed yet
-    sections.push([messageTitle, [...promptLines(frame.prompt, inner - 2), ...below]]);
+    const head = promptLines(frame.prompt, inner - 2);
+    sections.push([messageTitle, under(head), splitUnder(head)]);
   } else if (options.length + details.length > 0 || frame.prompt) {
-    // A short question titles the box; a long one goes inside it, wrapped, so none of it is cut
-    const fitsTitle = !frame.prompt || displayWidth(frame.prompt) <= inner - 6;
+    // A short question titles the box (left of the divider when the details sit beside the options); a long one
+    // goes inside it, wrapped, so none of it is cut
+    const titleRoom = split ? split.at - 4 : inner - 6;
+    const fitsTitle = !frame.prompt || displayWidth(frame.prompt) <= titleRoom;
+    const head = fitsTitle ? [] : promptLines(frame.prompt ?? "", inner - 2);
     sections.push([
       fitsTitle ? (frame.prompt ?? labels.actions) : labels.actions,
-      [...(fitsTitle ? [] : promptLines(frame.prompt ?? "", inner - 2)), ...options, ...details],
-      split && fitsTitle ? split : undefined,
+      [...head, ...options, ...details],
+      splitUnder(head),
     ]);
   }
 
@@ -614,16 +650,29 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
     above?: { at: number },
     split?: { at: number; title: string },
   ) => {
-    const at = split?.at ?? above?.at;
-    if (at === undefined) {
-      return rule(left, title, right, inner);
+    // ┴ ends the divider above, ┬ starts this one, ┼ where one carries on into the other
+    const joins = new Map<number, string>(above ? [[above.at, "┴"]] : []);
+    if (split) {
+      joins.set(split.at, joins.has(split.at) ? "┼" : "┬");
     }
-    const join = split ? (above ? "┼" : "┬") : "┴";
-    return rule(left, title, join, at) + rule("", split?.title, right, inner - at - 1);
+    const ats = [...joins.keys()].sort((a, b) => a - b);
+    // Each piece runs up to the next junction: the first carries the title, the one after the split its own title
+    return [...ats, inner]
+      .map((at, i) => {
+        const from = i === 0 ? 0 : ats[i - 1] + 1;
+        const pieceTitle = i === 0 ? title : ats[i - 1] === split?.at ? split.title : undefined;
+        return rule(i === 0 ? left : "", pieceTitle, joins.get(at) ?? right, at - from);
+      })
+      .join("");
   };
   sections.forEach(([title, rows, split], i) => {
     const above = sections[i - 1]?.[2];
-    lines.push(ruleOver(i === 0 ? "┌" : "├", i === 0 ? "┐" : "┤", title, above, split), ...boxRows(rows, inner));
+    const from = split?.from ?? 0;
+    lines.push(
+      ruleOver(i === 0 ? "┌" : "├", i === 0 ? "┐" : "┤", title, above, from > 0 ? undefined : split),
+      ...boxRows(from > 0 ? rows.slice(0, from) : rows, inner),
+      ...(from > 0 ? [ruleOver("├", "┤", undefined, undefined, split), ...boxRows(rows.slice(from), inner)] : []),
+    );
   });
   if (sections.length > 0) {
     lines.push(ruleOver("└", "┘", undefined, sections.at(-1)?.[2]));
@@ -659,7 +708,12 @@ function minimal(frame: Frame, labels: LookLabels, width: number): string {
     lines.push(...promptLines(frame.prompt, width - 2).map(line => `  ${line}`));
   }
   const drawOptions = (room: number) =>
-    optionRows(frame, room, (text, isSelected) => (isSelected ? bold(accent(`❯ ${text}`)) : dim(`  ${text}`)));
+    optionRows(
+      frame,
+      room,
+      (text, isSelected) => (isSelected ? bold(accent(`❯ ${text}`)) : dim(`  ${text}`)),
+      text => bold(accent(`❯${text}`)),
+    );
   const besideRows = optionsBesideDetails(frame, width - 4, drawOptions)?.rows;
   lines.push(
     // Indented as the message is, grids included, so the choices line up under the question
@@ -692,11 +746,20 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
   lines.push(...[...sideItemLines(frame, labels), ...effectLines(frame)].map(line => dimmed(` ${line}`)));
   lines.push(dim(` ${[labels.title, ...frame.status].join(" · ")}`));
 
-  const box = (rows: string[], boxInner = inner) => [
-    border(`╔${"═".repeat(boxInner)}╗`),
-    ...rows.map(row => `${border("║")} ${fitStyled(row, boxInner - 2)} ${border("║")}`),
-    border(`╚${"═".repeat(boxInner)}╝`),
-  ];
+  /** A double-line box; `splitAt` puts ╤ and ╧ on its edges where a divider inside it runs, that many columns in */
+  const box = (rows: string[], boxInner = inner, splitAt?: number) => {
+    const edge = (left: string, join: string, right: string) =>
+      border(
+        splitAt === undefined
+          ? `${left}${"═".repeat(boxInner)}${right}`
+          : `${left}${"═".repeat(splitAt)}${join}${"═".repeat(boxInner - splitAt - 1)}${right}`,
+      );
+    return [
+      edge("╔", "╤", "╗"),
+      ...rows.map(row => `${border("║")} ${fitStyled(row, boxInner - 2)} ${border("║")}`),
+      edge("╚", "╧", "╝"),
+    ];
+  };
   // Dimmed and unmarked while the game waits for Enter, as in `optionRows`
   const mark = (text: string, isSelected: boolean) => {
     if (frame.waiting) {
@@ -710,7 +773,9 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
   const menuWidth = Math.max(...menu.map(displayWidth), 0);
   const small = frame.options.length > 0 && frame.options.length <= 8 && (frame.groups?.length ?? 1) === 1;
   const beside = width >= 120 && small && frame.details.length === 0 && menuWidth < width * 0.4;
-  const messageInner = beside ? inner - menuWidth - 4 : inner;
+  // The menu's box keeps one width for every small menu, so the message box beside it never changes width
+  const menuInner = Math.max(menuWidth + 2, Math.floor(width * 0.3));
+  const messageInner = beside ? inner - menuInner - 2 : inner;
   const last = frame.waiting
     ? continueLines(frame, labels, messageInner - 2)
     : promptLines(frame.prompt ?? "", messageInner - 2).filter(line => stripAnsi(line));
@@ -720,11 +785,13 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
     lines.push(` ${plate(frame.nameplate)}`);
   }
   if (beside) {
-    const height = Math.max(messages.length, menu.length);
-    const pad = (rows: string[]) => [...rows, ...new Array(height - rows.length).fill("")];
-    const left = box(pad(messages), messageInner);
-    const right = box(pad(menu.map(dimmed)), menuWidth + 2);
-    lines.push(...left.map((row, i) => row + right[i]));
+    // Each box as tall as its own rows, their tops level; with no message, the menu alone, where it sits
+    const left = messages.length > 0 ? box(messages, messageInner) : [];
+    const right = box(menu.map(dimmed), menuInner);
+    const blank = " ".repeat(messageInner + 2);
+    lines.push(
+      ...Array.from({ length: Math.max(left.length, right.length) }, (_, i) => (left[i] ?? blank) + (right[i] ?? "")),
+    );
   } else {
     if (messages.length > 0) {
       lines.push(...box(messages));
@@ -733,15 +800,17 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
       // The details beside the options from 120 columns, as the game's info panel sits by its menu; narrower,
       // under a divider in the same box
       const details = detailLines(frame, inner - 2);
-      const besideRows = optionsBesideDetails(frame, inner - 2, room => optionRows(frame, room, mark))?.rows;
+      const beside = optionsBesideDetails(frame, inner - 2, room => optionRows(frame, room, mark));
       lines.push(
         ...box(
           (
-            besideRows ?? [
+            beside?.rows ?? [
               ...optionRows(frame, inner - 2, mark),
               ...(details.length > 0 ? [border("─".repeat(inner - 2)), ...details] : []),
             ]
           ).map(dimmed),
+          inner,
+          beside && beside.optionsWidth + 2,
         ),
       );
     } else if (frame.details.length > 0) {
