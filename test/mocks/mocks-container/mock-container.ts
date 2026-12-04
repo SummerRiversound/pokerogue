@@ -68,6 +68,10 @@ export class MockContainer implements MockGameObject {
     return this;
   }
 
+  setDisplaySize(_width: number, _height: number): this {
+    return this;
+  }
+
   setMask(): this {
     /// Sets the mask that this Game Object will use to render with.
     return this;

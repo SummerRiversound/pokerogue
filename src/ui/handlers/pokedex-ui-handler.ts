@@ -26,7 +26,15 @@ import { SettingKeyboard } from "#system/settings-keyboard";
 import type { AllStarterPreferences, DexAttrProps, DexEntry, StarterPreferences } from "#types/save-data";
 import type { SpeciesDetails } from "#types/starter-select-types";
 import type { ConfirmModeConfig, PokedexShowTextOptions } from "#types/ui-types";
-import { DropDown, DropDownLabel, DropDownOption, DropDownState, DropDownType, SortCriteria } from "#ui/dropdown";
+import {
+  DropDown,
+  DropDownLabel,
+  DropDownOption,
+  DropDownState,
+  DropDownType,
+  SortCriteria,
+  SortDirection,
+} from "#ui/dropdown";
 import { FilterBar } from "#ui/filter-bar";
 import { FilterText, FilterTextRow } from "#ui/filter-text";
 import { MessageUiHandler } from "#ui/message-ui-handler";
@@ -35,11 +43,13 @@ import { PokemonIconAnimHelper } from "#ui/pokemon-icon-anim-helper";
 import { ScrollBar } from "#ui/scroll-bar";
 import { isPassiveAvailable, isSameSpeciesEggAvailable, isValueReductionAvailable } from "#ui/starter-select-ui-utils";
 import { addTextObject, getTextColor } from "#ui/text";
+import type { ScreenText } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { argbFromRgba, rgbHexToRgba } from "#utils/color-utils";
 import { BooleanHolder, fixedInt, getLocalizedSpriteKey, padInt, randIntRange } from "#utils/common";
 import { loadStarterPreferences } from "#utils/data";
 import { enumValueToKey } from "#utils/enums";
+import { getPokemonTypeLocaleKey } from "#utils/i18n";
 import { getDexNumber, getPokerusStarters, getStarterColors } from "#utils/pokemon-utils";
 import { toCamelCase } from "#utils/strings";
 import i18next from "i18next";
@@ -192,6 +202,33 @@ function calcStarterPosition(index: number): { x: number; y: number } {
   const y = yOffset + Math.floor(index / 9) * height;
 
   return { x, y };
+}
+
+/** What each colour of a filter option's toggle icon means, as a mark before the option's text (as on the starter screen) */
+const DROP_DOWN_STATE_MARKS: Record<DropDownState, string> = {
+  [DropDownState.ON]: "[x]",
+  [DropDownState.OFF]: "[ ]",
+  [DropDownState.EXCLUDE]: "[-]",
+  [DropDownState.UNLOCKABLE]: "[~]",
+  [DropDownState.ONE]: "[1]",
+  [DropDownState.TWO]: "[2]",
+};
+
+/**
+ * @returns A filter option as its state mark (for the chosen sort, the way its arrow points: `^` or `v`) and its
+ * text; an option drawn as an icon only is named by its type, or else by its value
+ */
+function describeDropDownOption(column: DropDownColumn, dropDown: DropDown, option: DropDownOption): string {
+  let mark = DROP_DOWN_STATE_MARKS[option.state];
+  if (dropDown.dropDownType === DropDownType.SINGLE && option.state === DropDownState.ON) {
+    mark = option.dir === SortDirection.ASC ? "[^]" : "[v]";
+  }
+  let name = option.text.text;
+  if (!name) {
+    // Type options hold their type plus one
+    name = column === DropDownColumn.TYPES ? i18next.t(getPokemonTypeLocaleKey(option.val - 1)) : String(option.val);
+  }
+  return `${mark} ${name}`;
 }
 
 export class PokedexUiHandler extends MessageUiHandler {
@@ -970,6 +1007,59 @@ export class PokedexUiHandler extends MessageUiHandler {
     if (this.isUpgradeAnimationEnabled()) {
       this.setUpgradeAnimation(pokemonContainer.icon, this.lastSpecies, true);
     }
+  }
+
+  /**
+   * Lists the screen as the game lays it out: the filter bar on top (with the open filter's options under it, each
+   * with its state mark, only the ones it shows when it scrolls), then every Pokémon the filters let through (its
+   * name; `-` for one never seen, drawn as a silhouette) as the nine-column grid it scrolls through, and beside it
+   * the text filter rows, row `i` level with the shown grid row its Left and Right arrows lead to.
+   */
+  public override getScreenText(): ScreenText | undefined {
+    if (this.showingTray) {
+      // The form tray opens only with the form key, which the text client does not send
+      return super.getScreenText();
+    }
+    const pokemon = this.filteredPokemonData.map(({ species }) =>
+      settings.general.dexForDevs || this.isSeen(species, this.gameData.dexData[species.speciesId])
+        ? species.name
+        : "-",
+    );
+    // The game draws these rows left of the grid; they go on its right here, as only a narrow group can sit beside
+    // a wide one. Either way one of Left and Right crosses straight over and the other wraps around the screen.
+    const textRows = this.filterText.getRowTexts();
+
+    const filters = this.filterBar.getLabelTexts();
+    const filterColumn = this.filterBar.getColumn(this.filterBarCursor);
+    const dropDown =
+      this.filterMode && this.filterBar.openDropDown ? this.filterBar.getFilter(filterColumn) : undefined;
+    const dropDownOptions =
+      dropDown?.options.map(option => describeDropDownOption(filterColumn, dropDown, option)) ?? [];
+    const shownOptions = dropDown?.getShownRows();
+    const gridStart = filters.length + dropDownOptions.length;
+    const textStart = gridStart + pokemon.length;
+
+    let cursor = gridStart + this.scrollCursor * 9 + this.cursor;
+    if (this.filterMode) {
+      // A dropdown that has not been moved in yet hides its cursor, leaving the bar's
+      cursor = dropDown && dropDown.cursor >= 0 ? filters.length + dropDown.cursor : this.filterBarCursor;
+    } else if (this.filterTextMode) {
+      cursor = textStart + this.filterTextCursor;
+    }
+
+    return {
+      ...super.getScreenText(),
+      options: [...filters, ...dropDownOptions, ...pokemon, ...textRows],
+      cursor,
+      groups: [
+        { count: filters.length, columns: filters.length },
+        ...(dropDown
+          ? [{ count: dropDownOptions.length, columns: 1, ...(shownOptions && { shownRows: shownOptions }) }]
+          : []),
+        { count: pokemon.length, columns: 9, shownRows: { first: this.scrollCursor, count: 9 } },
+        { count: textRows.length, columns: 1, beside: true },
+      ],
+    };
   }
 
   processInput(button: Button): boolean {

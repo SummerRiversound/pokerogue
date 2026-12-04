@@ -409,6 +409,11 @@ export class DropDown extends Phaser.GameObjects.Container {
     return this.window ? this.window.width : this.width;
   }
 
+  /** @returns The options it shows when it has more than fit: the first one and how many; `undefined` when all fit */
+  public getShownRows(): { first: number; count: number } | undefined {
+    return this.tooManyOptions ? { first: this.firstShown, count: this.shownOptions } : undefined;
+  }
+
   toggleVisibility(): void {
     this.setVisible(!this.visible);
   }
