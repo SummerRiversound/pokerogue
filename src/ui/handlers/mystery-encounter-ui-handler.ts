@@ -11,7 +11,7 @@ import type { OptionSelectSettings } from "#mystery-encounters/encounter-phase-u
 import type { MysteryEncounterOption } from "#mystery-encounters/mystery-encounter-option";
 import type { MysteryEncounterPhase } from "#phases/mystery-encounter-phases";
 import { addBBCodeTextObject, getBBCodeFrag } from "#ui/text";
-import { UiHandler } from "#ui/ui-handler";
+import { type ScreenText, stripScreenTextFormatting, UiHandler } from "#ui/ui-handler";
 import { addWindow, WindowVariant } from "#ui/ui-theme";
 import { fixedInt } from "#utils/common";
 import { addMask } from "#utils/mask-utils";
@@ -653,6 +653,45 @@ export class MysteryEncounterUiHandler extends UiHandler {
     } else if (!cursorOption.hasDexProgress) {
       this.showHideDexProgress(false);
     }
+  }
+
+  override getScreenText(): ScreenText | undefined {
+    const buttons = this.optionsContainer.list as Phaser.GameObjects.Text[];
+    if (buttons.length === 0) {
+      return super.getScreenText();
+    }
+    const disabled = i18next.t("settings:disabled");
+    const options = buttons.slice(0, -1).map((button, i) => {
+      const text = stripScreenTextFormatting(button.text);
+      const mode = this.encounterOptions[i].optionMode;
+      const canPick =
+        this.optionsMeetsReqs[i]
+        || (mode !== MysteryEncounterOptionMode.DISABLED_OR_DEFAULT
+          && mode !== MysteryEncounterOptionMode.DISABLED_OR_SPECIAL);
+      return canPick ? text : `${text} (${disabled})`;
+    });
+    // Typed loosely: the windows hold real Phaser objects in the game and lighter stand-ins in tests
+    const textsIn = (container: Phaser.GameObjects.Container): string[] =>
+      container.visible
+        ? container.list
+            .map((obj: any) => (typeof obj.text === "string" ? stripScreenTextFormatting(obj.text) : ""))
+            .filter(Boolean)
+        : [];
+    const cursor = this.getCursor();
+    return {
+      // View Party sits above the option buttons, which run two to a row
+      options: [stripScreenTextFormatting(buttons.at(-1)!.text), ...options],
+      cursor: cursor === this.viewPartyIndex ? 0 : cursor + 1,
+      groups: [
+        { count: 1, columns: 1 },
+        { count: options.length, columns: 2 },
+      ],
+      details: [
+        ...textsIn(this.descriptionContainer),
+        ...textsIn(this.tooltipContainer),
+        ...(this.showDexProgress ? [i18next.t("mysteryEncounterMessages:affectsPokedex")] : []),
+      ],
+    };
   }
 
   override clear(): void {
