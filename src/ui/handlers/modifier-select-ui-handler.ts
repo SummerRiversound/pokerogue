@@ -712,8 +712,9 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
   }
 
   /**
-   * Lists the screen top to bottom: the shop's rows (name and price), the rewards (or Continue when there are none),
-   * then the buttons along the bottom. The highlighted item's description is the message box's.
+   * Lays the screen out top to bottom as the game does: each shop row (name and price) spread across the width, the
+   * rewards (or Continue, centred, when there are none), then the buttons. The highlighted item's description is the
+   * message box's.
    */
   override getScreenText(): ScreenText {
     const itemText = ({ modifierTypeOption: { type, cost } }: ModifierOption): string => {
@@ -721,49 +722,53 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
       const name = type?.name ?? "";
       return cost ? `${name} ${i18next.t("modifierSelectUiHandler:itemCost", { formattedMoney })}` : name;
     };
-    const shop = this.shopOptionsRows.flat().map(itemText);
+    // Each row its own group, so a short second row spreads across the width as the game spreads it
+    const shopRows = this.shopOptionsRows.map(row => row.map(itemText));
+    const shop = shopRows.flat();
     const rewards =
       this.options.length > 0
         ? this.options.map(itemText)
-        : [i18next.t("modifierSelectUiHandler:continueNextWaveButton")];
-    // Left to right along the bottom; Lock Rarities sits under Reroll. Each is a cursor position on row 0
-    const buttons = [
-      { cursor: 0, shown: this.rerollButtonContainer.visible, text: i18next.t("modifierSelectUiHandler:reroll") },
-      {
-        cursor: 3,
-        shown: this.lockRarityButtonContainer.visible,
-        text: i18next.t("modifierSelectUiHandler:lockRarities"),
-      },
-      {
-        cursor: 1,
-        shown: this.transferButtonContainer.visible,
-        text: i18next.t("modifierSelectUiHandler:manageItems"),
-      },
-      { cursor: 2, shown: this.checkButtonContainer.visible, text: i18next.t("modifierSelectUiHandler:checkTeam") },
-    ].filter(button => button.shown);
-    if (this.rerollCostText.visible && buttons[0]?.cursor === 0) {
-      buttons[0].text += ` ${this.rerollCostText.text}`;
+        : ["", i18next.t("modifierSelectUiHandler:continueNextWaveButton"), ""];
+
+    // Up and Down treat the buttons as three spots spread like a row (Reroll, Manage Items, Check Team), so they are
+    // three columns; Lock Rarities sits under Reroll, level with the other two. Each is a cursor position on row 0
+    const button = (cursor: number, container: Phaser.GameObjects.Container, key: string) => ({
+      cursor,
+      text: container.visible ? i18next.t(`modifierSelectUiHandler:${key}`) : "",
+    });
+    const reroll = button(0, this.rerollButtonContainer, "reroll");
+    if (reroll.text && this.rerollCostText.visible) {
+      reroll.text += ` ${this.rerollCostText.text}`;
     }
+    const bottomLine = [
+      button(1, this.transferButtonContainer, "manageItems"),
+      button(2, this.checkButtonContainer, "checkTeam"),
+    ];
+    const gap = { cursor: -1, text: "" };
+    const buttons = this.lockRarityButtonContainer.visible
+      ? [reroll, gap, gap, button(3, this.lockRarityButtonContainer, "lockRarities"), ...bottomLine]
+      : [reroll, ...bottomLine];
+    const anyButton = buttons.some(({ text }) => text);
 
     let cursor: number | undefined;
     if (this.rowCursor === 0) {
-      const index = buttons.findIndex(button => button.cursor === this.cursor);
+      const index = buttons.findIndex(({ cursor, text }) => cursor === this.cursor && text);
       cursor = index === -1 ? undefined : shop.length + rewards.length + index;
     } else if (this.rowCursor === 1) {
-      cursor = shop.length + this.cursor;
+      cursor = shop.length + (this.options.length > 0 ? this.cursor : 1);
     } else {
       // Row cursors count up from the bottom shop row
       const shopRow = this.shopOptionsRows.length - (this.rowCursor - 1);
-      cursor = this.shopOptionsRows.slice(0, shopRow).flat().length + this.cursor;
+      cursor = shopRows.slice(0, shopRow).flat().length + this.cursor;
     }
 
     return {
-      options: [...shop, ...rewards, ...buttons.map(button => button.text)],
+      options: [...shop, ...rewards, ...(anyButton ? buttons.map(({ text }) => text) : [])],
       ...(cursor === undefined ? {} : { cursor }),
       groups: [
-        { count: shop.length, columns: this.shopOptionsRows[0]?.length ?? 1 },
+        ...shopRows.map(row => ({ count: row.length, columns: row.length })),
         { count: rewards.length, columns: rewards.length },
-        { count: buttons.length, columns: Math.max(1, buttons.length) },
+        ...(anyButton ? [{ count: buttons.length, columns: 3 }] : []),
       ].filter(group => group.count > 0),
     };
   }
