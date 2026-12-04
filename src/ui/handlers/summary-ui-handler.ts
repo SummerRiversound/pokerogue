@@ -108,6 +108,8 @@ export class SummaryUiHandler extends UiHandler {
   private moveCategoryIcon: Phaser.GameObjects.Sprite;
   /** What the icons on the pages show (a type, a status, a held item), as text for {@linkcode getScreenText} */
   private readonly iconTexts = new WeakMap<object, string>();
+  /** The screen's header, which names the first page; the tabs name each page in the screen text */
+  private summaryHeader: Phaser.GameObjects.Text;
   private summaryPageTransitionContainer: Phaser.GameObjects.Container;
   /** While a page slides out for the next one, the container holding it */
   private outgoingPage: Phaser.GameObjects.Container | null = null;
@@ -155,9 +157,9 @@ export class SummaryUiHandler extends UiHandler {
     this.tabSprite.setOrigin(0, 1);
     this.summaryContainer.add(this.tabSprite);
 
-    const summaryLabel = addTextObject(4, -165, i18next.t("pokemonSummary:pokemonInfo"), TextStyle.SUMMARY_HEADER);
-    summaryLabel.setOrigin(0, 1);
-    this.summaryContainer.add(summaryLabel);
+    this.summaryHeader = addTextObject(4, -165, i18next.t("pokemonSummary:pokemonInfo"), TextStyle.SUMMARY_HEADER);
+    this.summaryHeader.setOrigin(0, 1);
+    this.summaryContainer.add(this.summaryHeader);
 
     this.summaryContainerDexNoLabel = globalScene.add.image(6, -151, getLocalizedSpriteKey("summary_dexnb_label")); // Pixel text 'No'
     this.summaryContainerDexNoLabel.setOrigin(0, 1);
@@ -1533,6 +1535,7 @@ export class SummaryUiHandler extends UiHandler {
     // move info box is described as one line of its own instead, and the status box is left out while it is slid out
     // of view (there is no status)
     const skipped = new Set<unknown>([
+      this.summaryHeader,
       this.moveEffectContainer,
       ...(this.statusVisible ? [] : [this.statusContainer]),
       // A page sliding out is on its way off the screen
@@ -1554,6 +1557,14 @@ export class SummaryUiHandler extends UiHandler {
           : [],
       ),
     ]);
+    // The game writes a label and its value as "label/value"; here they read as "label: value"
+    const slashLabels = [i18next.t("pokemonSummary:ot"), i18next.t("pokemonSummary:type")];
+    const unslash = (text: string) => {
+      const label = slashLabels.find(name => text.startsWith(`${name}/`));
+      return label ? `${label}: ${text.slice(label.length + 1)}`.trim() : text;
+    };
+    // The trainer's ID sits at the far end of the trainer's line, apart from the name
+    const idPrefix = i18next.t("pokemonSummary:idNo", { idNo: "" });
     const lines = new Map<number, { x: number; text: string; column: number }[]>();
     // A position that is not a number (a stand-in's missing size) counts as 0, so the rows stay apart
     const at = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
@@ -1566,13 +1577,14 @@ export class SummaryUiHandler extends UiHandler {
       }
       const x = parentX + at(obj.x);
       const y = parentY + at(obj.y);
-      const shown = typeof obj.text === "string" ? stripScreenTextFormatting(obj.text) : "";
+      const shown = typeof obj.text === "string" ? unslash(stripScreenTextFormatting(obj.text)) : "";
       // The dex number sits after a pixel-text "No" image, so it is named as the Pokédex names it
       const number = obj === this.numberText && shown && i18next.t("pokedexUiHandler:pokemonNumber", { dexNo: shown });
       const text = number || [shown && labels.get(obj), shown, this.iconTexts.get(obj)].filter(Boolean).join(" ");
       if (text) {
         const row = Math.round(y / 4);
-        const column = statColumns.has(parent) && at(obj.x) >= 100 ? 1 : 0;
+        const column =
+          (statColumns.has(parent) && at(obj.x) >= 100) || (idPrefix && shown.startsWith(idPrefix)) ? 1 : 0;
         lines.set(row, [...(lines.get(row) ?? []), { x, text, column }]);
       }
       for (const child of obj.list ?? []) {
