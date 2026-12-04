@@ -16,6 +16,9 @@ export class MockSprite implements MockGameObject {
   public list: MockGameObject[] = [];
   public name: string;
   public active = true;
+  /** The stand-ins draw no pixels; a size of 0 keeps layout maths (nearest row, centring) numeric */
+  public displayWidth = 0;
+  public displayHeight = 0;
   constructor(textureManager, x, y, texture) {
     this.textureManager = textureManager;
     this.scene = textureManager.scene;

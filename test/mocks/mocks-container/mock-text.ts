@@ -20,6 +20,9 @@ export class MockText implements MockGameObject {
   public name: string;
   public color?: string;
   public active = true;
+  /** The stand-ins draw no pixels; a size of 0 keeps layout maths (nearest row, centring) numeric */
+  public displayWidth = 0;
+  public displayHeight = 0;
   // Kept so `UI#getScreenText` can find visible text in reading order, as it does with real Phaser text
   public x: number;
   public y: number;

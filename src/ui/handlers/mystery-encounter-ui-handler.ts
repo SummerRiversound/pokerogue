@@ -678,12 +678,18 @@ export class MysteryEncounterUiHandler extends UiHandler {
             .filter(Boolean)
         : [];
     const cursor = this.getCursor();
+    // The option buttons run two to a row; View Party sits above and to the right of them, so it takes a third
+    // column of its own on the top row: Up from either top option reaches it, and Right from the top-right one and
+    // Left back from it read as the diagonal steps they are
+    const rows = Array.from({ length: Math.ceil(options.length / 2) }, (_, row) => [
+      options[row * 2],
+      options[row * 2 + 1] ?? "",
+      "",
+    ]);
     return {
-      // The option buttons run two to a row; View Party sits above them at the right, so it heads the right-hand
-      // column, a gap to its left, where Up from either top option and Right from the top-right one reach it
-      options: ["", stripScreenTextFormatting(buttons.at(-1)!.text), ...options],
-      cursor: cursor === this.viewPartyIndex ? 1 : cursor + 2,
-      groups: [{ count: options.length + 2, columns: 2 }],
+      options: ["", "", stripScreenTextFormatting(buttons.at(-1)!.text), ...rows.flat()],
+      cursor: cursor === this.viewPartyIndex ? 2 : 3 + Math.floor(cursor / 2) * 3 + (cursor % 2),
+      groups: [{ count: 3 + rows.length * 3, columns: 3 }],
       details: [
         ...textsIn(this.descriptionContainer),
         ...textsIn(this.tooltipContainer),

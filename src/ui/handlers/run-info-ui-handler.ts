@@ -48,16 +48,18 @@ enum RunInfoUiMode {
  */
 function readTexts(obj: any, labels: WeakMap<object, string>): string[] {
   const found: { text: string; x: number; y: number }[] = [];
-  const visit = (o: any, parentX: number, parentY: number): void => {
+  // A container's scale shrinks its children's offsets too (the item icons sit in scaled containers)
+  const visit = (o: any, parentX: number, parentY: number, parentScale: number): void => {
     if (!o || o.visible === false || o.alpha === 0) {
       return;
     }
-    const x = parentX + (o.x ?? 0);
-    const y = parentY + (o.y ?? 0);
+    const x = parentX + (o.x ?? 0) * parentScale;
+    const y = parentY + (o.y ?? 0) * parentScale;
     const label = labels.get(o);
     if (label === undefined && typeof o.text !== "string") {
+      const scale = parentScale * (o.scaleY ?? o.scale ?? 1);
       for (const child of o.list ?? []) {
-        visit(child, x, y);
+        visit(child, x, y, scale);
       }
       return;
     }
@@ -71,7 +73,7 @@ function readTexts(obj: any, labels: WeakMap<object, string>): string[] {
       found.push({ text, x, y });
     }
   };
-  visit(obj, 0, 0);
+  visit(obj, 0, 0, 1);
   // Texts within a few pixels of each other vertically share a row
   found.sort((a, b) => Math.round(a.y / 4) - Math.round(b.y / 4) || a.x - b.x);
   return found.map(({ text }) => text);
@@ -104,6 +106,8 @@ export class RunInfoUiHandler extends UiHandler {
   private endCardContainer: Phaser.GameObjects.Container;
 
   private partyVisibility: boolean;
+  /** Each party member's name, in box order, so the held-items view can say whose items a box lists */
+  private memberNames: string[] = [];
   private modifiersModule: any;
   /** What the icons and sprites on this page show, in words, for {@linkcode getScreenText} */
   private pictureLabels = new WeakMap<object, string>();
@@ -219,12 +223,12 @@ export class RunInfoUiHandler extends UiHandler {
         fontSize: "34px",
       });
       const gamepadType = this.getUi().getGamepadType();
+      // Made through the scene's factory, like the page's other pictures, so renderer stand-ins can take its place
       let abilityButtonElement: Phaser.GameObjects.Sprite;
       if (gamepadType === "touch") {
-        abilityButtonElement = new Phaser.GameObjects.Sprite(globalScene, 0, 2, "keyboard", "E.png");
+        abilityButtonElement = globalScene.add.sprite(0, 2, "keyboard", "E.png");
       } else {
-        abilityButtonElement = new Phaser.GameObjects.Sprite(
-          globalScene,
+        abilityButtonElement = globalScene.add.sprite(
           0,
           2,
           gamepadType,
@@ -770,6 +774,7 @@ export class RunInfoUiHandler extends UiHandler {
     const party = this.runInfo.party;
     const currentLanguage = i18next.resolvedLanguage ?? "en";
     const windowHeight = (globalScene.scaledCanvas.height - 23) / 6;
+    this.memberNames = [];
 
     party.forEach((p: PokemonData, i: number) => {
       const pokemonInfoWindow = new RoundRectangle(globalScene, 0, 14, this.statsBgWidth * 2 + 10, windowHeight - 2, 3);
@@ -803,6 +808,7 @@ export class RunInfoUiHandler extends UiHandler {
       const pNature = pokemon.getNature();
       const pNatureName = getNatureName(pNature);
       const pName = pokemon.getNameToRender();
+      this.memberNames[i] = pName;
       //With the exception of Korean/Traditional Chinese/Simplified Chinese, the code shortens the terms for ability and passive to their first letter.
       //These languages are exempted because they are already short enough.
       const exemptedLanguages = ["ko", "zh_CN", "zh_TW"];
@@ -1120,18 +1126,26 @@ export class RunInfoUiHandler extends UiHandler {
     if (this.pageMode === RunInfoUiMode.ENDING_ART) {
       return { message, options: readTexts(this.endCardContainer, this.pictureLabels) };
     }
+    // The page is built after the mode switches to it (item icons load first); until then only the header shows
+    if (!this.partyContainer || !this.runResultContainer || !this.runInfoContainer) {
+      return { message };
+    }
     const left = [this.runResultContainer, this.runInfoContainer].flatMap(box => readTexts(box, this.pictureLabels));
     // Each box's columns, left to right (name and ability, stats, moves; or its held items), as a row each
-    const members = this.partyContainer.list.map(member =>
-      (member as Phaser.GameObjects.Container).list
+    const members = this.partyContainer.list.map((member, i) => {
+      const rows = (member as Phaser.GameObjects.Container).list
         .toSorted((a, b) => (a as Phaser.GameObjects.Container).x - (b as Phaser.GameObjects.Container).x)
         .map(part => readTexts(part, this.pictureLabels).join(" · "))
-        .filter(row => row),
-    );
+        .filter(row => row);
+      // The held-items view hides the name with the rest of the member's details; the icon alone says whose they are
+      return this.partyVisibility ? rows : [this.memberNames[i] ?? "", ...rows].filter(row => row);
+    });
     return {
       message,
       options: [...left, ...members.flat()],
       groups: [left, ...members].map(rows => ({ count: rows.length, columns: 1 })),
+      // The header's key for switching to the held items, as the game shows it
+      ...(this.runInfo.modifiers.length > 0 ? { details: [`E ${i18next.t("runHistory:viewHeldItems")}`] } : {}),
     };
   }
 

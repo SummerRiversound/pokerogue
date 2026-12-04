@@ -735,8 +735,8 @@ export class EggGachaUiHandler extends MessageUiHandler {
   }
 
   /**
-   * Describe the machines as a row (Left/Right slides between them, the shown one in brackets) above the pull window
-   * (Up/Down), or, after a pull, the eggs in the summary's rows of five. The game keeps two cursors here; only the
+   * Describe the machines as a row (Left/Right slides between them, the shown one marked ◆) with the pull window
+   * (Up/Down) to its right, as the game draws them, or, after a pull, the eggs in the summary's rows of five. The game keeps two cursors here; only the
    * pull window's is the screen's cursor.
    */
   public override getScreenText(): ScreenText | undefined {
@@ -754,7 +754,8 @@ export class EggGachaUiHandler extends MessageUiHandler {
     const machines = this.gachaInfoContainers.map((info, type) => {
       const sign = stripScreenTextFormatting((info.getAt(0) as Phaser.GameObjects.Text).text);
       const name = type === GachaType.LEGENDARY ? `${legendary} ${sign}` : sign;
-      return type === this.gachaCursor ? `[${name}]` : name;
+      // Marked in front, so the mark stays when a narrow cell cuts the name short
+      return type === this.gachaCursor ? `◆ ${name}` : name;
     });
     // Hidden from a pull until its summary is dismissed (compared to false: test stand-ins leave it unset)
     if (this.eggGachaOptionsContainer.visible === false) {
@@ -775,7 +776,7 @@ export class EggGachaUiHandler extends MessageUiHandler {
       cursor: machines.length + this.cursor,
       groups: [
         { count: machines.length, columns: machines.length },
-        { count: pulls.length + 1, columns: 1 },
+        { count: pulls.length + 1, columns: 1, beside: true },
       ],
       details: vouchers,
     };
