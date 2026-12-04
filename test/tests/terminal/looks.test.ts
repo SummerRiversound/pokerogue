@@ -5,6 +5,7 @@ import {
   LOOKS,
   type LookLabels,
   renderLook,
+  renderLookWithHits,
   stripAnsi,
 } from "../../../scripts/terminal/looks";
 
@@ -197,4 +198,34 @@ describe("Terminal client - screen looks", () => {
       expect(displayWidth(line)).toBe(70);
     }
   });
+
+  for (const look of LOOKS) {
+    it(`${look} says where it drew each option, so a click can be traced back to it`, () => {
+      const grid: Frame = {
+        ...frame,
+        options: ["싸운다", "볼", "포켓몬", "도망간다", "테라", ""],
+        groups: [
+          { count: 4, columns: 2 },
+          { count: 2, columns: 1, beside: true },
+        ],
+        cursor: 2,
+      };
+      const { text, hits } = renderLookWithHits(look, grid, labels, 80);
+      expect(text).toBe(renderLook(look, grid, labels, 80));
+      const lines = stripAnsi(text).split("\n");
+      // Every option but the gap is found once, and the text at its place is its own
+      expect(hits.map(hit => hit.index).sort()).toEqual([0, 1, 2, 3, 4]);
+      for (const { index, row, from, to } of hits) {
+        const shown = Array.from(lines[row]).reduce(
+          (acc, char) => {
+            const at = acc.width;
+            acc.width += displayWidth(char);
+            return at >= from && at < to ? { ...acc, text: acc.text + char } : acc;
+          },
+          { width: 0, text: "" },
+        ).text;
+        expect(shown).toContain(grid.options[index]);
+      }
+    });
+  }
 });

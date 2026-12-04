@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrowToward, findOption, groupAround } from "../../../scripts/terminal/find-option";
+import { arrowsByPosition, arrowToward, findOption, groupAround } from "../../../scripts/terminal/find-option";
 
 describe("Terminal client - finding an option by name", () => {
   const options = ["이상해씨 3", "파이리 3", "꼬부기 3", "Pikachu 5", "-", "시작"];
@@ -48,5 +48,15 @@ describe("Terminal client - walking the cursor to a search match", () => {
     expect(arrowToward(groups, 25, 24, 22)).toBe("up");
     expect(arrowToward(groups, 25, 5, 5)).toBeUndefined();
     expect(arrowToward(groups, 25, 5, 23)).toBeUndefined();
+  });
+});
+
+describe("Terminal client - heading for a clicked option in another group", () => {
+  it("goes along the axis that is further away on screen first, counting a row as four columns", () => {
+    expect(arrowsByPosition({ row: 5, col: 10 }, { row: 5, col: 60 })).toEqual(["right"]);
+    expect(arrowsByPosition({ row: 5, col: 60 }, { row: 4, col: 10 })).toEqual(["left", "up"]);
+    expect(arrowsByPosition({ row: 2, col: 10 }, { row: 9, col: 20 })).toEqual(["down", "right"]);
+    expect(arrowsByPosition({ row: 9, col: 10 }, { row: 7, col: 14 })).toEqual(["up", "right"]);
+    expect(arrowsByPosition({ row: 3, col: 3 }, { row: 3, col: 3 })).toEqual([]);
   });
 });

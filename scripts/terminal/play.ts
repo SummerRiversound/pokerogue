@@ -4,7 +4,8 @@
  * Run from the repository root with:
  *   VITE_BYPASS_LOGIN=1 npx vite-node --config scripts/terminal/vite.config.ts scripts/terminal/play.ts
  *
- * Keys: arrows or WASD move the cursor, Enter/Z/Space confirms, Backspace/X/Esc goes back, Q quits.
+ * Keys: arrows or WASD move the cursor, Enter/Z/Space confirms, Backspace/X/Esc goes back, Q quits; a mouse click moves
+ * the cursor to an option, and a second click on it selects it.
  * The letter keys also work while a Korean input method is on.
  * Set POKEROGUE_TERM_LANG to a game language code (e.g. `ko`); it defaults to the language of `LANG`, else English.
  * Set POKEROGUE_TERM_INPUT to a file of keys to play without a terminal (one key per line).
@@ -37,8 +38,8 @@ import { dirname, join } from "node:path";
 import i18next from "i18next";
 import Phaser from "phaser";
 import BBCodeText from "phaser4-rex-plugins/plugins/bbcodetext";
-import { arrowToward, findOption, groupAround } from "./find-option";
-import { type Frame, LOOKS, type LookName, renderLook, stripAnsi } from "./looks";
+import { arrowsByPosition, arrowToward, findOption, groupAround } from "./find-option";
+import { type Frame, LOOKS, type LookName, type OptionHit, renderLook, renderLookWithHits, stripAnsi } from "./looks";
 
 // Taken before the stand-in text objects replace them with loggers
 const realShowText = UI.prototype.showText;
@@ -187,7 +188,8 @@ const labels = language === "ko" ? LABELS.ko : LABELS.en;
 // Play on the terminal's alternate screen with the cursor hidden, and give the screen back however the game ends
 const restoreTerminal = () => {
   if (process.stdout.isTTY) {
-    process.stdout.write("\u001b[?25h\u001b[?1049l");
+    // Stop reporting mouse clicks, show the cursor and leave the alternate screen
+    process.stdout.write("\u001b[?1006l\u001b[?1000l\u001b[?25h\u001b[?1049l");
   }
   if (process.stdin.isTTY) {
     process.stdin.setRawMode(false);
@@ -393,21 +395,63 @@ let search: string | undefined;
 let notice: string | undefined;
 
 const ARROWS = { up: Button.UP, down: Button.DOWN, left: Button.LEFT, right: Button.RIGHT };
+const MOUSE = new RegExp(`${"\u001b"}\\[<(\\d+);(\\d+);(\\d+)([Mm])`, "g");
 
-/** Move the cursor to an option in its group by pressing the game's arrows, stopping when one does not move it */
-const walkTo = (target: number): void => {
-  for (let presses = 0; presses < 300; presses++) {
+/** Where each option was drawn in the last frame on screen, for mouse clicks */
+let shownHits: OptionHit[] = [];
+
+/**
+ * Move the cursor to an option by pressing the game's arrows. Inside one group its rows and columns say the way;
+ * toward another group the drawing does, which follows the game's own layout. Stops when no arrow moves the cursor.
+ */
+const moveTo = (target: number): void => {
+  for (let presses = 0; presses < 60; presses++) {
     const screen = ui.getScreenText();
     const from = screen?.cursor;
-    const arrow =
-      from === undefined ? undefined : arrowToward(screen?.groups, screen?.options?.length ?? 0, from, target);
-    if (arrow === undefined) {
+    if (from === undefined || from === target) {
       return;
     }
-    ui.processInput(ARROWS[arrow]);
-    if (ui.getScreenText()?.cursor === from) {
+    const total = screen?.options?.length ?? 0;
+    const inGroup = arrowToward(screen?.groups, total, from, target);
+    let arrows = inGroup ? [inGroup] : [];
+    if (!inGroup) {
+      const { hits } = renderLookWithHits(look, buildFrame(), labels, screenWidth());
+      const at = (index: number) => {
+        const found = hits.find(hit => hit.index === index);
+        return found && { row: found.row, col: (found.from + found.to) / 2 };
+      };
+      const [start, end] = [at(from), at(target)];
+      arrows = start && end ? arrowsByPosition(start, end) : [];
+    }
+    const moved = arrows.some(arrow => {
+      ui.processInput(ARROWS[arrow]);
+      return ui.getScreenText()?.cursor !== from;
+    });
+    if (!moved) {
       return;
     }
+  }
+};
+
+/**
+ * A mouse click at a place on screen: while a message waits, it continues; on an option, the first click moves
+ * the cursor there and a click on the highlighted option selects it, like Space
+ */
+const click = (row: number, col: number): void => {
+  notice = undefined;
+  search = undefined;
+  if (waitsToContinue()) {
+    ui.processInput(Button.ACTION);
+    return;
+  }
+  const clicked = shownHits.find(hit => hit.row === row && col >= hit.from && col < hit.to);
+  if (clicked === undefined) {
+    return;
+  }
+  if (ui.getScreenText()?.cursor === clicked.index) {
+    press(" ");
+  } else {
+    moveTo(clicked.index);
   }
 };
 
@@ -424,7 +468,7 @@ const typeSearch = (key: string, query: string): void => {
     if (match === undefined) {
       notice = labels.notFound(query);
     } else {
-      walkTo(start + match);
+      moveTo(start + match);
     }
   } else if (key === "\u001b") {
     search = undefined;
@@ -484,7 +528,15 @@ const draw = () => {
   }
   lastMode = ui.mode;
   // Output written to a file keeps every frame, without colour, so the run can be read back afterwards
-  const frame = process.stdout.isTTY ? renderLook(look, buildFrame(), labels, screenWidth()) : render();
+  let frame: string;
+  if (process.stdout.isTTY) {
+    const drawn = renderLookWithHits(look, buildFrame(), labels, screenWidth());
+    frame = drawn.text;
+    // The frame is written from the top-left corner, so its lines are the screen's rows
+    shownHits = drawn.hits;
+  } else {
+    frame = render();
+  }
   if (frame !== last) {
     last = frame;
     process.stdout.write(process.stdout.isTTY ? `\u001b[2J\u001b[H${frame}\n` : `\n----------\n${frame}\n`);
@@ -511,7 +563,8 @@ const finish = () => {
 
 if (scriptPath) {
   // Scripted play, one step per line: a key (`enter`, `down`, ...), `wait <text>` until the screen shows the text,
-  // or `<key> until <text>` to keep pressing the key until it does (at most 60 times).
+  // `<key> until <text>` to keep pressing the key until it does (at most 60 times), or `click <text>` to click
+  // the first option whose text contains it.
   const steps = fs
     .readFileSync(scriptPath, "utf8")
     .split("\n")
@@ -522,6 +575,19 @@ if (scriptPath) {
     const step = steps[0];
     if (step === undefined) {
       finish();
+      return;
+    }
+    const clicked = /^click (.+)$/.exec(step)?.[1];
+    if (clicked !== undefined) {
+      const { hits } = renderLookWithHits(look, buildFrame(), labels, screenWidth());
+      const options = ui.getScreenText()?.options ?? [];
+      const target = hits.find(hit => options[hit.index]?.includes(clicked));
+      shownHits = hits;
+      if (target) {
+        click(target.row, target.from);
+      }
+      steps.shift();
+      setTimeout(next, 300);
       return;
     }
     const [, key, text] = /^(?:(\S+) until|wait) (.+)$/.exec(step) ?? [undefined, step, undefined];
@@ -539,8 +605,17 @@ if (scriptPath) {
   setTimeout(next, 300);
 } else {
   process.stdin.setRawMode(true);
+  // Report mouse clicks, with positions in the SGR form (`ESC [ < button ; column ; row M`)
+  process.stdout.write("\u001b[?1000h\u001b[?1006h");
   process.stdin.on("data", data => {
-    if (!press(data.toString())) {
+    const keys = data.toString().replace(MOUSE, (_, button: string, col: string, row: string, edge: string) => {
+      // A left-button press; the terminal counts rows and columns from 1
+      if (button === "0" && edge === "M") {
+        click(Number(row) - 1, Number(col) - 1);
+      }
+      return "";
+    });
+    if (keys && !press(keys)) {
       finish();
     }
   });
