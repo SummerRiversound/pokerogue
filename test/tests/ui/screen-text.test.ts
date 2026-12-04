@@ -89,6 +89,7 @@ describe("UI - screen text", () => {
     expect(game.scene.ui.getScreenText()).toEqual({
       options: ["Tackle PP 35/35", "Growl PP 40/40", "-", "-"],
       cursor: 1,
+      groups: [{ count: 4, columns: 2 }],
     });
 
     // Leaving the move menu open crashes the next test's scene reset, which clears it outside a `CommandPhase`
@@ -258,7 +259,11 @@ describe("UI - screen text", () => {
     const screen = game.scene.ui.getScreenText();
     const shopCount = handler.shopOptionsRows.flat().length;
     expect(handler.shopOptionsRows).toHaveLength(2);
-    expect(screen?.groups?.map(group => group.count).slice(0, 2)).toEqual([shopCount, 3]);
+    // Each shop row is a group of its own, then the rewards
+    expect(screen?.groups?.map(group => group.count).slice(0, 3)).toEqual([
+      ...handler.shopOptionsRows.map(row => row.length),
+      3,
+    ]);
     expect(screen?.options?.slice(shopCount, shopCount + 3)).toEqual(["Rare Candy", "Lure", "Leftovers"]);
 
     // What the game highlights, read from its own row and column
