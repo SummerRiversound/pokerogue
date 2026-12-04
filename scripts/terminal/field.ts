@@ -66,10 +66,12 @@ export function describeField(scene: BattleScene): FieldRow[] {
       const moves = foe ? revealedMoves(pokemon) : [];
       const bossSegments = foe ? (pokemon as EnemyPokemon).bossSegments : 0;
       const segments = bossSegments > 1 ? bossSegments : 0;
+      const gender = getGenderSymbol(pokemon.summonData.illusion?.gender ?? pokemon.gender);
       return {
         foe,
-        name: pokemon.getNameToRender(),
-        ...(getGenderSymbol(pokemon.gender) ? { gender: getGenderSymbol(pokemon.gender) } : {}),
+        // The info box draws the gender as a mark of its own, so a name that carries one (Nidoran♀) drops it
+        name: pokemon.getNameToRender().replace(/[♂♀]/g, ""),
+        ...(gender ? { gender } : {}),
         ...(marks.length > 0 ? { marks } : {}),
         level: pokemon.level,
         hp: pokemon.hp,

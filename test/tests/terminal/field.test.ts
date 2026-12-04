@@ -103,6 +103,13 @@ describe("Terminal client - the battle field", () => {
     }
   });
 
+  it("shows a gender in the name once, as the info box does for Nidoran", async () => {
+    await game.classicMode.startBattle(SpeciesId.NIDORAN_F);
+    const [, you] = describeField(game.scene);
+    expect(you.name).toBe("Nidoran");
+    expect(you.gender).toMatch(/^[♂♀]$/);
+  });
+
   it("splits a boss's HP bar into its segments", async () => {
     game.override.enemyHealthSegments(3);
     await game.classicMode.startBattle(SpeciesId.BULBASAUR);
