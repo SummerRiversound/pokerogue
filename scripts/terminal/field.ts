@@ -17,7 +17,7 @@ import { modifierSortFunc, type PersistentModifier } from "#modifiers/modifier";
 import { TargetSelectUiHandler } from "#ui/target-select-ui-handler";
 import { getPokemonTypeLocaleKey } from "#utils/i18n";
 import i18next from "i18next";
-import type { FieldRow } from "./looks";
+import { displayWidth, type FieldRow } from "./looks";
 
 /** A stat stage as the game counts it, signed: `+1`, `-2` */
 const signed = (stage: number) => (stage > 0 ? `+${stage}` : `${stage}`);
@@ -111,3 +111,16 @@ export function describeSideItems(scene: BattleScene): { you: string[]; foe: str
 
 /** The effects on the field (weather, terrain, each side's), as the arena flyout lists them */
 export const describeEffects = (scene: BattleScene): string[] => scene.arenaFlyout?.getEffectLines() ?? [];
+
+/** How wide the widest status name is in the game's language, so the field can keep room for one */
+export const widestStatus = (): number =>
+  Math.max(
+    ...[
+      StatusEffect.POISON,
+      StatusEffect.TOXIC,
+      StatusEffect.PARALYSIS,
+      StatusEffect.SLEEP,
+      StatusEffect.FREEZE,
+      StatusEffect.BURN,
+    ].map(effect => displayWidth(getStatusEffectDescriptor(effect))),
+  );
