@@ -119,6 +119,17 @@ describe("Terminal client - screen looks", () => {
       expect(lines.some(line => line.includes("파이리 2") && !line.includes("이상"))).toBe(true);
     });
 
+    it(`${look} draws the longest names whole in a nine-column grid 140 columns wide`, () => {
+      const longest = ["날개치는머리 4", "Poltchageist 4", "땅을기는날개 4", "Gouging Fire 4"];
+      const options = [...longest, ...longest, "굽이치는물결 4"];
+      const grid = { ...frame, options, groups: [{ count: 9, columns: 9 }], cursor: 0 };
+      const text = stripAnsi(renderLook(look, grid, labels, 140));
+      for (const option of options) {
+        expect(text).toContain(option);
+      }
+      expect(text).not.toContain("…");
+    });
+
     it(`${look} draws a two-column group such as the command menu as two rows of two`, () => {
       const lines = stripAnsi(renderLook(look, { ...frame, groups: [{ count: 4, columns: 2 }] }, labels, 80)).split(
         "\n",
