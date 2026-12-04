@@ -93,6 +93,10 @@ export class MockRectangle implements MockGameObject {
   getAll() {
     return this.list;
   }
+  setSize(_width, _height): this {
+    return this;
+  }
+
   setScale(_scale): this {
     // return this.phaserText.setScale(scale);
     return this;

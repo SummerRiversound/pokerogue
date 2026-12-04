@@ -14,6 +14,11 @@ export class MockGraphics implements MockGameObject {
     return this;
   }
 
+  clear(): this {
+    // Clears the commands drawn so far.
+    return this;
+  }
+
   beginPath(): this {
     // Starts a new path by emptying the list of sub-paths. Call this method when you want to create a new path.
     return this;

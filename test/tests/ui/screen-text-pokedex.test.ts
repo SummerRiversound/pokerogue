@@ -7,7 +7,7 @@ import { GameManager } from "#test/framework/game-manager";
 import { type DropDown, type DropDownOption, DropDownState, DropDownType, SortDirection } from "#ui/dropdown";
 import { PokedexPageUiHandler } from "#ui/pokedex-page-ui-handler";
 import { PokedexUiHandler } from "#ui/pokedex-ui-handler";
-import type { ScreenText } from "#ui/ui-handler";
+import { describeTypeIcons, type ScreenText } from "#ui/ui-handler";
 import { getRibbonKey } from "#utils/ribbon-utils";
 import i18next from "i18next";
 import Phaser from "phaser";
@@ -303,6 +303,17 @@ describe("UI - screen text of the Pokédex", () => {
     expect(game.scene.ui.getScreenText()?.details).toEqual(["No. 0002 Ivysaur", "Grass / Poison"]);
   });
 
+  it("names only the type icons shown, as a species never seen shows none", () => {
+    const grass = game.scene.add.sprite(0, 0, "types").setFrame("grass");
+    const poison = game.scene.add.sprite(0, 0, "types").setFrame("poison");
+    expect(describeTypeIcons(grass, poison)).toBe("Grass / Poison");
+
+    poison.setVisible(false);
+    expect(describeTypeIcons(grass, poison)).toBe("Grass");
+    grass.setVisible(false);
+    expect(describeTypeIcons(grass, poison)).toBe("");
+  });
+
   it("lists a species page's menu, and the ribbon tray as a grid beside it", async () => {
     settings.update("display", "showMissingRibbons", true);
     game.scene.ui.processInput(Button.ACTION);
@@ -374,5 +385,24 @@ describe("UI - screen text of the Pokédex", () => {
     expect(page.getCursor()).toBe(7);
     game.scene.ui.processInput(Button.CANCEL);
     await expect.poll(() => game.scene.ui.getHandler()).toBe(handler);
+  });
+
+  it("adds a species page's open info box: the base stats, then an ability's description under its list", async () => {
+    game.scene.ui.processInput(Button.ACTION);
+    await expect.poll(() => game.scene.ui.getHandler()).toBeInstanceOf(PokedexPageUiHandler);
+    const details = () => game.scene.ui.getScreenText()?.details ?? [];
+
+    game.scene.ui.processInput(Button.ACTION);
+    await expect.poll(details).toContain("HP: 45 · Atk: 49 · Def: 49 · SpAtk: 65 · SpDef: 65 · Spd: 45 · Total: 318");
+
+    game.scene.ui.processInput(Button.CANCEL);
+    await expect.poll(details).not.toContainEqual(expect.stringMatching(/^HP: /));
+    game.scene.ui.processInput(Button.DOWN);
+    game.scene.ui.processInput(Button.ACTION);
+    // The ability list opens over the page, which stays in view with the highlighted ability's description
+    await expect.poll(() => game.scene.ui.mode).toBe(UiMode.OPTION_SELECT);
+    expect(game.scene.ui.getScreenText()?.options?.[0]).toMatch(/Overgrow/);
+    expect(details()).toContain("Grass / Poison");
+    expect(details().at(-1)).toMatch(/Grass-type moves/);
   });
 });

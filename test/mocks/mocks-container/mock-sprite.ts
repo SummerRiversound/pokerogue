@@ -116,6 +116,11 @@ export class MockSprite implements MockGameObject {
     return this;
   }
 
+  /** Whether it is shown, as on a real sprite, so what reads the screen skips a hidden one (a type icon, say) */
+  get visible(): boolean {
+    return this.phaserSprite.visible;
+  }
+
   setPosition(x, y): this {
     this.phaserSprite.setPosition(x, y);
     return this;
