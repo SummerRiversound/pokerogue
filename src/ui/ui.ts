@@ -291,20 +291,29 @@ export class UI extends Phaser.GameObjects.Container {
     }
     const messageHandler = this.getCurrentMessageHandler();
     const described = messageHandler === handler ? screenText : { ...messageHandler.getScreenText(), ...screenText };
-    return { ...described, ...this.getDetailsUnder(described.details) };
+    return { ...described, ...this.getShownUnder(described) };
   }
 
   /**
    * A small menu (an option list, a yes/no) opened over a screen without clearing it leaves that screen in view, so
-   * what it shows besides its options (the starter screen's panel, say) stays in the details, before the menu's own.
+   * what it shows besides its options (the starter screen's panel, say) stays in the details, before the menu's own,
+   * and the question that screen asks in its own message box (the starter screen's "Begin with these Pokémon?") is
+   * the menu's message.
    */
-  private getDetailsUnder(own: string[] | undefined): Pick<ScreenText, "details"> {
+  private getShownUnder(own: ScreenText): Pick<ScreenText, "details" | "message" | "typed" | "nameplate"> {
     const under = this.shownUnder === undefined ? undefined : this.handlers[this.shownUnder];
     if (!under?.active || ![UiMode.OPTION_SELECT, UiMode.CONFIRM].includes(this._mode)) {
       return {};
     }
-    const details = [...(under.getScreenText()?.details ?? []), ...(own ?? [])];
-    return details.length > 0 ? { details } : {};
+    const underText = under.getScreenText();
+    const details = [...(underText?.details ?? []), ...(own.details ?? [])];
+    const { message, typed, nameplate } = own.message || !underText?.message ? {} : underText;
+    return {
+      ...(details.length > 0 ? { details } : {}),
+      ...(message ? { message } : {}),
+      ...(typed === undefined ? {} : { typed }),
+      ...(nameplate ? { nameplate } : {}),
+    };
   }
 
   /**
