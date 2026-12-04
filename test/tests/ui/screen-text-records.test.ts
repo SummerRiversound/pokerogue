@@ -3,6 +3,7 @@ import { Button } from "#enums/buttons";
 import { MoveId } from "#enums/move-id";
 import { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
+import type { ModifierOverride } from "#modifiers/modifier-type";
 import { achvs } from "#system/achv";
 import { GameManager } from "#test/framework/game-manager";
 import type { AchvsUiHandler } from "#ui/achvs-ui-handler";
@@ -226,6 +227,68 @@ describe("UI - records screen text", () => {
       expect(text).toContain("Pikachu");
       expect(text).not.toMatch(/[▶❯]/);
     }
+
+    game.scene.ui.processInput(Button.LEFT);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.RUN_HISTORY));
+    game.scene.ui.processInput(Button.CANCEL);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.COMMAND));
+  });
+
+  it("says the run history is empty only once it has found no runs, not while it loads them", async () => {
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    await game.scene.ui.setOverlayMode(UiMode.RUN_HISTORY);
+    const handler = game.scene.ui.getHandler() as RunHistoryUiHandler;
+    if (!handler["shownEmpty"]) {
+      expect(game.scene.ui.getScreenText()?.message).not.toBe("Empty");
+    }
+    await vi.waitFor(() => expect(handler["shownEmpty"]).toBe(true));
+    expect(game.scene.ui.getScreenText()).toMatchObject({ message: "Empty", options: [] });
+
+    game.scene.ui.processInput(Button.CANCEL);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.COMMAND));
+  });
+
+  it("keeps a run's items in its left column above its length, and names whose held items each box lists", async () => {
+    game.override
+      // Enough items for more than one row of icons
+      .startingModifier(
+        [
+          "EXP_SHARE",
+          "LURE",
+          "SUPER_LURE",
+          "MAX_LURE",
+          "AMULET_COIN",
+          "EXP_CHARM",
+          "MAP",
+          "SUPER_EXP_CHARM",
+          "SHINY_CHARM",
+        ].map(name => ({ name }) as ModifierOverride),
+      )
+      .startingHeldItems([{ name: "LEFTOVERS" }]);
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    await game.scene.gameData.saveRunHistory(game.scene.gameData.getSessionSaveData(), false);
+    await game.scene.ui.setOverlayMode(UiMode.RUN_HISTORY);
+    const history = game.scene.ui.getHandler() as RunHistoryUiHandler;
+    await vi.waitFor(() => expect(history["runs"]).toHaveLength(1));
+    game.scene.ui.processInput(Button.ACTION);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.RUN_INFO));
+
+    // The item icons sit in scaled containers; read at their real places they come before the run's length
+    await vi.waitFor(() => expect(game.scene.ui.getScreenText()?.groups).toBeDefined());
+    const info = game.scene.ui.getScreenText();
+    const left = info?.options?.slice(0, info.groups?.[0].count) ?? [];
+    const length = left.findIndex(row => row.startsWith("Run Length"));
+    const lastItem = left.findLastIndex(row => /EXP\. Share|Lure|Amulet Coin|Charm|Map/.test(row));
+    expect(lastItem).toBeGreaterThan(-1);
+    expect(lastItem).toBeLessThan(length);
+    expect(info?.details).toEqual(["E Held Items"]);
+
+    // E swaps each box's details for its held items; the box still says whose they are
+    game.scene.ui.processInput(Button.CYCLE_ABILITY);
+    const held = game.scene.ui.getScreenText();
+    const box = held?.options?.slice(held.groups?.[0].count) ?? [];
+    expect(box[0]).toBe("Pikachu");
+    expect(box.join(" ")).toContain("Leftovers");
 
     game.scene.ui.processInput(Button.LEFT);
     await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.RUN_HISTORY));

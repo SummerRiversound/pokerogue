@@ -462,9 +462,12 @@ export class SaveSlotSelectUiHandler extends MessageUiHandler {
   public override getScreenText(): ScreenText {
     const cursor = this.cursor + this.scrollCursor;
     const lines = this.sessionSlots.map(slot => slot.getScreenText());
+    // The game shows an arrow on the highlighted slot when it holds a run, whose details Right opens
+    const opens = (i: number) =>
+      i === cursor && this.sessionSlots[i].hasData && !this.sessionSlots[i].malformed ? " ›" : "";
     return {
       ...super.getScreenText(),
-      options: lines.map(slotLines => slotLines.slice(0, 2).join(" · ")),
+      options: lines.map((slotLines, i) => `${slotLines.slice(0, 2).join(" · ")}${opens(i)}`),
       cursor,
       details: lines[cursor]?.slice(2) ?? [],
       groups: [

@@ -80,6 +80,26 @@ describe("UI - menu screen text", () => {
       return drawn ?? "";
     });
 
+  it("draws only the rows an option list's box shows while it scrolls, the cursor where the arrows move it", async () => {
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    const options = Array.from({ length: 12 }, (_, i) => ({ label: `Choice ${i}`, handler: () => true }));
+    await game.scene.ui.setMode(UiMode.OPTION_SELECT, { options, maxOptions: 5 });
+    const handler = game.scene.ui.getHandler() as any;
+
+    let scrolled = false;
+    for (const button of [...new Array(8).fill(Button.DOWN), ...new Array(4).fill(Button.UP)]) {
+      game.scene.ui.processInput(button);
+      const screen = game.scene.ui.getScreenText();
+      const first: number = handler.scrollCursor;
+      expect(screen?.groups).toEqual([{ count: 12, columns: 1, shownRows: { first, count: 5 } }]);
+      // What the game highlights: the cursor counted within its box, from the box's first row
+      expect(drawnCursor(screen)).toBe(`Choice ${first + handler.cursor}`);
+      scrolled ||= first > 0;
+    }
+    expect(scrolled).toBe(true);
+    game.scene.ui.processInput(Button.CANCEL);
+  });
+
   it("draws the settings as a scrolling list of rows, each with its values and the chosen one marked", async () => {
     await game.classicMode.startBattle(SpeciesId.PIKACHU);
     await game.scene.ui.setOverlayMode(UiMode.SETTINGS_GENERAL);
@@ -194,6 +214,8 @@ describe("UI - menu screen text", () => {
     const check = (drawn: string | undefined) => {
       const index = handler.getCursor() + handler["scrollCursor"];
       expect(drawn).toMatch(index < 4 ? new RegExp(`^Run ${index + 1} · `) : /^Empty$/);
+      // A saved run's arrow says Right opens its details; an empty slot has none
+      expect(drawn?.endsWith(" ›")).toBe(index < 4);
       // The date and play time of a saved run follow beside the list
       expect(game.scene.ui.getScreenText()?.details).toHaveLength(index < 4 ? 2 : 0);
     };

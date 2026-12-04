@@ -49,7 +49,9 @@ function drawnCursor(screen: ScreenText | undefined): string | undefined {
     text
       .match(/[▶❯] ?\S+(?: \S+)*/g)
       ?.at(-1)
-      ?.replace(/^[▶❯] ?/, ""),
+      ?.replace(/^[▶❯] ?/, "")
+      // A text that fills its cell ends one space before the box's right border
+      .replace(/ [│║]$/, ""),
   );
   expect(new Set(drawn).size).toBe(1);
   return drawn[0];
@@ -132,8 +134,9 @@ describe("UI - egg screens' text", () => {
     };
 
     /** The machine marked in the drawing: the bracketed cell of the strip above the pull window */
+    /** The machine drawn marked ◆, as far as its cell shows it (a narrow cell cuts it with …) */
     const drawnMachine = (screen: ScreenText | undefined): string | undefined => {
-      const marked = drawAll(screen).map(text => /\[([^\]]+)\]/.exec(text)?.[1]);
+      const marked = drawAll(screen).map(text => /◆ ([^…│║]*?)(?:…|\s{2,}|$)/m.exec(text)?.[1].trim());
       expect(new Set(marked).size).toBe(1);
       return marked[0];
     };
@@ -142,9 +145,10 @@ describe("UI - egg screens' text", () => {
       const handler = await openGacha();
 
       const screen = game.scene.ui.getScreenText();
+      // The pull window sits to the right of the machine, as the game draws it
       expect(screen?.groups).toEqual([
         { count: 3, columns: 3 },
-        { count: 6, columns: 1 },
+        { count: 6, columns: 1, beside: true },
       ]);
       expect(screen?.options?.at(-1)).toBe("Cancel");
 
@@ -176,7 +180,9 @@ describe("UI - egg screens' text", () => {
         const shown = game.scene.ui.getScreenText();
         const drawn = drawnCursor(shown) ?? "";
         expect(drawn).toMatch(highlightedPull(handler));
-        expect(drawnMachine(shown)).toBe(shownMachine(handler));
+        const drawnName = drawnMachine(shown) ?? "";
+        expect(drawnName.length).toBeGreaterThan(2);
+        expect(shownMachine(handler).startsWith(drawnName)).toBe(true);
         pulls.add(drawn);
         machines.add(shownMachine(handler));
       }
@@ -283,6 +289,7 @@ describe("UI - egg screens' text", () => {
       Button.RIGHT,
     ];
     const rowsSeen = new Set<number>();
+    const detailsSeen = new Set<string>();
     for (const button of presses) {
       game.scene.ui.processInput(button);
       const expected = highlighted();
@@ -290,7 +297,11 @@ describe("UI - egg screens' text", () => {
       expect(drawnIndex(shown)).toBe(expected);
       expect(drawnCursor(shown)).toBe(handler["eggHatchData"][expected].pokemon.name);
       rowsSeen.add(Math.floor(expected / 11));
+      // The info panel beside the grid follows the highlighted Pokémon
+      expect(shown?.details?.length).toBeGreaterThan(0);
+      detailsSeen.add(JSON.stringify(shown?.details));
     }
+    expect(detailsSeen.size).toBeGreaterThan(1);
     expect(rowsSeen).toContain(9);
     expect(rowsSeen).toContain(0);
 

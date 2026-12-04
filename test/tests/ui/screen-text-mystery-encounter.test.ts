@@ -149,10 +149,10 @@ describe("UI - mystery encounter screen text", () => {
     const namespace = "mysteryEncounters/aTrainersTest";
 
     const screen = game.scene.ui.getScreenText();
-    // View Party sits above the right-hand column, a gap before it
-    expect(screen?.options).toEqual(["", viewParty(), ...optionLabels()]);
-    expect(screen?.groups).toEqual([{ count: 4, columns: 2 }]);
-    expect(screen?.cursor).toBe(2);
+    // View Party sits up and to the right of the options, in a third column of its own
+    expect(screen?.options).toEqual(["", "", viewParty(), ...optionLabels(), ""]);
+    expect(screen?.groups).toEqual([{ count: 6, columns: 3 }]);
+    expect(screen?.cursor).toBe(3);
     expect(screen?.details).toEqual(
       [`${namespace}:title`, `${namespace}:description`, `${namespace}:query`, `${namespace}:option.1.tooltip`].map(
         encounterText,
@@ -173,8 +173,18 @@ describe("UI - mystery encounter screen text", () => {
     const screen = game.scene.ui.getScreenText();
     const disabled = i18next.t("settings:disabled");
     const [first, second, third] = optionLabels();
-    expect(screen?.options).toEqual(["", viewParty(), `${first} (${disabled})`, `${second} (${disabled})`, third]);
-    expect(screen?.groups).toEqual([{ count: 5, columns: 2 }]);
+    expect(screen?.options).toEqual([
+      "",
+      "",
+      viewParty(),
+      `${first} (${disabled})`,
+      `${second} (${disabled})`,
+      "",
+      third,
+      "",
+      "",
+    ]);
+    expect(screen?.groups).toEqual([{ count: 9, columns: 3 }]);
     expect(screen?.details?.at(-1)).toBe(encounterText("mysteryEncounters/lostAtSea:option.1.tooltipDisabled"));
   });
 
@@ -224,7 +234,9 @@ describe("UI - mystery encounter screen text", () => {
         const screen = game.scene.ui.getScreenText();
         const name = highlighted(handler);
         expect(drawnCursor(screen)).toBe(name);
-        expect(screen?.options?.slice(2).map(text => text.replace(/ \(.*\)$/, ""))).toEqual(optionLabels());
+        // The options, row by row, without the gaps that keep the third column for View Party
+        const shown = screen?.options?.slice(3).filter(text => text);
+        expect(shown?.map(text => text.replace(/ \(.*\)$/, ""))).toEqual(optionLabels());
         const { x, y } = handler["cursorObj"] as unknown as { x: number; y: number };
         // The test canvas measures no text, so View Party's x (the right edge less its width) is NaN; it is right-aligned
         spots.push({ name, x: Number.isNaN(x) ? game.scene.scaledCanvas.width : x, y, ...drawnSpot(screen) });

@@ -183,6 +183,7 @@ export class RunHistoryUiHandler extends MessageUiHandler {
    * If the player has no runs saved so far, this creates a giant window labeled empty instead.
    */
   private async showEmpty() {
+    this.shownEmpty = true;
     const emptyWindow = addWindow(0, 0, 304, 165);
     this.runsContainer.add(emptyWindow);
     const emptyWindowCoordinates = emptyWindow.getCenter();
@@ -205,10 +206,14 @@ export class RunHistoryUiHandler extends MessageUiHandler {
     return changed;
   }
 
+  /** Whether the list has been found empty and the "Empty" window is shown, rather than still loading */
+  private shownEmpty = false;
+
   /** One row per run, `maxRows` of them shown, the list scrolling under a cursor that stays on screen */
   override getScreenText(): ScreenText {
     if (this.runs.length === 0) {
-      return { ...super.getScreenText(), message: i18next.t("saveSlotSelectUiHandler:empty"), options: [] };
+      const empty = this.shownEmpty ? { message: i18next.t("saveSlotSelectUiHandler:empty") } : {};
+      return { ...super.getScreenText(), ...empty, options: [] };
     }
     return {
       ...super.getScreenText(),
@@ -240,6 +245,7 @@ export class RunHistoryUiHandler extends MessageUiHandler {
    */
   override clear() {
     super.clear();
+    this.shownEmpty = false;
     this.runSelectContainer.setVisible(false);
     this.setScrollCursor(0);
     this.clearCursor();

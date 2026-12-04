@@ -542,12 +542,27 @@ export abstract class BaseOptionSelectUiHandler<T extends OptionSelectItem> exte
     return true;
   }
 
-  /** Lists every option, including those scrolled out of view, with the cursor counted from the first */
+  /**
+   * Lists every option, including those scrolled out of view, with the cursor counted from the first; a list too long
+   * for its box says which rows the box shows
+   */
   public override getScreenText(): ScreenText {
+    const scrolls = this.options.length > this.maxOptions;
     return {
       ...super.getScreenText(),
       options: this.options.map(option => stripScreenTextFormatting(option.displayLabel ?? option.label)),
       cursor: this.cursor + this.scrollCursor,
+      ...(scrolls
+        ? {
+            groups: [
+              {
+                count: this.options.length,
+                columns: 1,
+                shownRows: { first: this.scrollCursor, count: this.maxOptions },
+              },
+            ],
+          }
+        : {}),
     };
   }
 

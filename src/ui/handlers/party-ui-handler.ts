@@ -2009,7 +2009,13 @@ export class PartyUiHandler extends MessageUiHandler {
     const gaps = (count: number): null[] => new Array(Math.max(0, count)).fill(null);
     const left = toggle.length > 0 ? [...leads, ...gaps(rows - leads.length - 1), ...toggle] : leads;
     const right = [...bench, ...gaps(rows - bench.length - 1), this.partyCancelButton];
-    const options = [...left, ...right].map(obj => (obj ? rowText(obj) : ""));
+    // The member an item is being moved from, or a member is being switched from, is marked as the game marks it
+    const from = this.transferMode
+      ? this.partySlots[this.transferCursor]
+      : this.partySwitchCursor >= 0
+        ? this.partySlots[this.partySwitchCursor]
+        : undefined;
+    const options = [...left, ...right].map(obj => (obj ? `${obj === from ? "✓ " : ""}${rowText(obj)}` : ""));
     const groups = [
       { count: left.length, columns: 1 },
       { count: right.length, columns: 1, beside: true },

@@ -171,6 +171,8 @@ describe("UI - screen text of the Pokédex", () => {
     // Left off the left edge lands in the text filter rows, which Up and Down walk and wrap
     press(Button.LEFT);
     expect(handler["filterTextMode"]).toBe(true);
+    // The layout draws text row r level with grid row r: from grid row 2 the cursor lands on text row 2
+    expect(handler["filterTextCursor"]).toBe(2);
     const firstRow = handler["filterTextCursor"];
     for (let i = 0; i < 5; i++) {
       press(Button.UP);
@@ -192,6 +194,16 @@ describe("UI - screen text of the Pokédex", () => {
     press(Button.RIGHT);
     expect(handler["filterTextMode"]).toBe(false);
     expect(handler.getCursor() % 9).toBe(0);
+
+    // The grid's lower rows (5 to 8) all lead to the last text row, drawn level with row 4 and gaps below it
+    for (let i = 0; i < 5; i++) {
+      press(Button.DOWN);
+    }
+    expect(Math.floor(handler.getCursor() / 9)).toBe(6);
+    press(Button.LEFT);
+    expect(handler["filterTextCursor"]).toBe(4);
+    press(Button.RIGHT);
+    expect(handler["filterTextMode"]).toBe(false);
 
     // Down past the ninth row scrolls the grid
     for (let i = 0; i < 10; i++) {

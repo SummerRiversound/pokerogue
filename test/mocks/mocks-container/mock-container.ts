@@ -109,8 +109,15 @@ export class MockContainer implements MockGameObject {
     return this;
   }
 
-  setScale(_x = 1, _y = _x): this {
-    // Sets the scale of this Game Object.
+  /** Kept like real containers' scale, which shrinks the offsets of what they hold */
+  public scale = 1;
+  public scaleX = 1;
+  public scaleY = 1;
+
+  setScale(x = 1, y = x): this {
+    this.scaleX = x;
+    this.scaleY = y;
+    this.scale = x;
     return this;
   }
 

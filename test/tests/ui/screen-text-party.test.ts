@@ -79,7 +79,8 @@ describe("UI - party screen text", () => {
   /** What the game highlights, read from the selected look of its own slots and buttons, as a pattern */
   const highlighted = (handler: PartyUiHandler): RegExp => {
     const lit = [
-      ...handler["partySlots"].map((slot, i) => [slot["selected"], `${game.scene.getPlayerParty()[i].name} `]),
+      // A member an item is moved from is marked ✓
+      ...handler["partySlots"].map((slot, i) => [slot["selected"], `(✓ )?${game.scene.getPlayerParty()[i].name} `]),
       [handler["partyCancelButton"]["selected"], "Cancel$"],
       [handler["partyDiscardModeButton"]["selected"], `${handler["partyDiscardModeButton"]["textBox"].text}$`],
     ].filter(([selected]) => selected);
@@ -277,6 +278,9 @@ describe("UI - party screen text", () => {
       { count: 4, columns: 1 },
       { count: 4, columns: 1, beside: true },
     ]);
+    // The lead the berry is moved from is marked, and only it
+    const marked = game.scene.ui.getScreenText()?.options?.filter(option => option.startsWith("✓ "));
+    expect(marked).toEqual([expect.stringMatching(new RegExp(`^✓ ${game.scene.getPlayerParty()[0].name} `))]);
     expect(new Set(pressAndCheck(handler, togglePresses)).size).toBe(6);
 
     game.scene.ui.processInput(Button.CANCEL); // stop transferring
