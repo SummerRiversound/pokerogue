@@ -3,11 +3,12 @@
  * Import this before anything that loads Phaser or the game.
  */
 
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { JSDOM } from "jsdom";
+import { createFileStorage } from "./file-storage";
 
 // Phaser and the game log constantly from the moment they load; only the screen belongs on the terminal,
 // so errors go to a file and the rest is dropped
@@ -94,35 +95,8 @@ setGlobal("fetch", async (input: string | URL | Request): Promise<Response> => {
 });
 
 // Keep the game's browser storage (settings, saves) in a file so a run survives a restart
-const savePath = process.env.POKEROGUE_TERM_SAVE ?? join(homedir(), ".pokerogue-term", "local-storage.json");
-let stored: Record<string, string> = {};
-try {
-  stored = JSON.parse(readFileSync(savePath, "utf8"));
-} catch {
-  // No save yet
-}
-const persist = () => {
-  mkdirSync(dirname(savePath), { recursive: true });
-  writeFileSync(savePath, JSON.stringify(stored));
-};
-const storage = {
-  get length() {
-    return Object.keys(stored).length;
-  },
-  key: (index: number) => Object.keys(stored)[index] ?? null,
-  getItem: (key: string) => (Object.hasOwn(stored, key) ? stored[key] : null),
-  setItem(key: string, value: string) {
-    stored[key] = String(value);
-    persist();
-  },
-  removeItem(key: string) {
-    delete stored[key];
-    persist();
-  },
-  clear() {
-    stored = {};
-    persist();
-  },
-};
+const storage = createFileStorage(
+  process.env.POKEROGUE_TERM_SAVE ?? join(homedir(), ".pokerogue-term", "local-storage.json"),
+);
 Object.defineProperty(g, "localStorage", { value: storage, configurable: true });
 Object.defineProperty(window, "localStorage", { value: storage, configurable: true });
