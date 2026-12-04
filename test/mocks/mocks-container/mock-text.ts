@@ -20,8 +20,10 @@ export class MockText implements MockGameObject {
   public name: string;
   public color?: string;
   public active = true;
-  /** The stand-ins draw no pixels; a size of 0 keeps layout maths (nearest row, centring) numeric */
-  public displayWidth = 0;
+  /**
+   * The stand-ins draw no pixels; a height of 0 keeps row maths (a filter's nearest row) numeric. No width: with one,
+   * the mystery encounter screen places and scrolls its texts differently and its tests time out
+   */
   public displayHeight = 0;
   // Kept so `UI#getScreenText` can find visible text in reading order, as it does with real Phaser text
   public x: number;
