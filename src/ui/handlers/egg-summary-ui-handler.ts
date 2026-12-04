@@ -12,7 +12,7 @@ import { PokemonHatchInfoContainer } from "#ui/pokemon-hatch-info-container";
 import { PokemonIconAnimHelper } from "#ui/pokemon-icon-anim-helper";
 import { ScrollBar } from "#ui/scroll-bar";
 import { ScrollableGridHelper } from "#ui/scrollable-grid-helper";
-import { type ScreenText, stripScreenTextFormatting } from "#ui/ui-handler";
+import type { ScreenText } from "#ui/ui-handler";
 
 const iconContainerX = 112;
 const iconContainerY = 9;
@@ -217,19 +217,12 @@ export class EggSummaryUiHandler extends MessageUiHandler {
   public override getScreenText(): ScreenText | undefined {
     const pokemon = this.eggHatchData.map(data => data.pokemon.name);
     const offset = this.scrollGridHandler.getItemOffset();
-    // Typed loosely: the info panel holds real Phaser objects in the game and lighter stand-ins in tests
-    const textsIn = (obj: any): string[] =>
-      obj.visible === false
-        ? []
-        : typeof obj.text === "string"
-          ? [stripScreenTextFormatting(obj.text)]
-          : (obj.list ?? []).flatMap(textsIn);
     return {
       ...super.getScreenText(),
       options: pokemon,
       cursor: offset + this.cursor,
       groups: [{ count: pokemon.length, columns: numCols, shownRows: { first: offset / numCols, count: numRows } }],
-      details: textsIn(this.infoContainer).filter(Boolean),
+      details: this.infoContainer.getScreenText(),
     };
   }
 

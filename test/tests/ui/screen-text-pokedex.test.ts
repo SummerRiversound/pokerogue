@@ -1,5 +1,4 @@
 import { settings } from "#app/global-settings-manager";
-import { speciesDataRegistry } from "#app/global-species-data-registry";
 import { Button } from "#enums/buttons";
 import { DropDownColumn } from "#enums/drop-down-column";
 import { SpeciesId } from "#enums/species-id";
@@ -296,6 +295,14 @@ describe("UI - screen text of the Pokédex", () => {
     expect(handler["filterMode"]).toBe(false);
   });
 
+  it("describes the highlighted Pokémon as the panel beside the grid shows it: number, name and types", () => {
+    expect(game.scene.ui.getScreenText()?.details).toEqual(["No. 0001 Bulbasaur", "Grass / Poison"]);
+
+    game.scene.ui.processInput(Button.RIGHT);
+
+    expect(game.scene.ui.getScreenText()?.details).toEqual(["No. 0002 Ivysaur", "Grass / Poison"]);
+  });
+
   it("lists a species page's menu, and the ribbon tray as a grid beside it", async () => {
     settings.update("display", "showMissingRibbons", true);
     game.scene.ui.processInput(Button.ACTION);
@@ -326,7 +333,15 @@ describe("UI - screen text of the Pokédex", () => {
 
     const screen = game.scene.ui.getScreenText();
     expect(screen?.options).toEqual(menu);
-    expect(screen?.details).toContain(speciesDataRegistry.getSpecies(SpeciesId.BULBASAUR).name);
+    // The species panel: number, name and gender, category, types, growth rate and luck, counts and shiny variants
+    expect(screen?.details?.[0]).toMatch(/^0001 Bulbasaur [♂♀]$/);
+    expect(screen?.details).toContain("Seed Pokémon");
+    expect(screen?.details).toContain("Grass / Poison");
+    expect(screen?.details).toContainEqual(expect.stringMatching(/^Growth Rate: Medium Slow · Luck: \d$/));
+    expect(screen?.details).toContainEqual(
+      expect.stringMatching(/^Candy Count ×\d+ · Pokémon Caught \d+ · Eggs Hatched \d+$/),
+    );
+    expect(screen?.details).toContainEqual(expect.stringMatching(/^Shiny (\[?★[123]\]? ?)+$/));
 
     // Up from the top wraps to the bottom
     pressOnPage(Button.UP);

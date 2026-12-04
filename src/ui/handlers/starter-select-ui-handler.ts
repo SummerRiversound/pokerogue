@@ -2147,7 +2147,9 @@ export class StarterSelectUiHandler extends MessageUiHandler {
    * with its state mark), then every starter the filters let through (name and cost; `-` for one not caught yet,
    * shown as a silhouette) as the nine-column grid it scrolls through, and beside it the column of Random, the chosen
    * party and Start. Each sits level with the grid row its Left and Right arrows lead to: Random the first row,
-   * party member `i` row `i + 1`, Start the last shown row. The party's total cost is a detail.
+   * party member `i` row `i + 1`, Start the last shown row. The details are the highlighted starter's panel (see
+   * {@linkcode StarterSummary.getScreenText}), the info box of the move highlighted while managing moves, and the
+   * party's total cost.
    */
   public override getScreenText(): ScreenText | undefined {
     const nameOf = (starterId: StarterSpeciesId) => speciesDataRegistry.getSpecies(starterId).name;
@@ -2199,7 +2201,11 @@ export class StarterSelectUiHandler extends MessageUiHandler {
         { count: starters.length, columns: COLUMNS, shownRows: { first: this.scrollCursor, count: ROWS } },
         { count: column.length, columns: 1, beside: true },
       ],
-      details: [this.valueLimitLabel.text],
+      details: [
+        ...this.starterSummary.getScreenText(),
+        ...this.moveInfoOverlay.getScreenText(),
+        this.valueLimitLabel.text,
+      ],
     };
   }
 

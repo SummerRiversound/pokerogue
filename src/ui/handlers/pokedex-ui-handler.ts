@@ -43,7 +43,7 @@ import { PokemonIconAnimHelper } from "#ui/pokemon-icon-anim-helper";
 import { ScrollBar } from "#ui/scroll-bar";
 import { isPassiveAvailable, isSameSpeciesEggAvailable, isValueReductionAvailable } from "#ui/starter-select-ui-utils";
 import { addTextObject, getTextColor } from "#ui/text";
-import type { ScreenText } from "#ui/ui-handler";
+import { describeTypeIcons, type ScreenText, stripScreenTextFormatting } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { argbFromRgba, rgbHexToRgba } from "#utils/color-utils";
 import { BooleanHolder, fixedInt, getLocalizedSpriteKey, padInt, randIntRange } from "#utils/common";
@@ -1013,7 +1013,8 @@ export class PokedexUiHandler extends MessageUiHandler {
    * Lists the screen as the game lays it out: the filter bar on top (with the open filter's options under it, each
    * with its state mark, only the ones it shows when it scrolls), then every Pokémon the filters let through (its
    * name; `-` for one never seen, drawn as a silhouette) as the nine-column grid it scrolls through, and beside it
-   * the text filter rows, row `i` level with the shown grid row its Left and Right arrows lead to.
+   * the text filter rows, row `i` level with the shown grid row its Left and Right arrows lead to. The details are
+   * what the panel left of the grid shows of the highlighted Pokémon: its number and name, form, and types.
    */
   public override getScreenText(): ScreenText | undefined {
     if (this.showingTray) {
@@ -1059,6 +1060,13 @@ export class PokedexUiHandler extends MessageUiHandler {
         { count: pokemon.length, columns: 9, shownRows: { first: this.scrollCursor, count: 9 } },
         { count: textRows.length, columns: 1, beside: true },
       ],
+      details: [
+        [this.pokemonNumberText, this.pokemonNameText].map(text => text.text).join(" "),
+        this.pokemonFormText.text,
+        describeTypeIcons(this.type1Icon, this.type2Icon),
+      ]
+        .map(text => stripScreenTextFormatting(text))
+        .filter(Boolean),
     };
   }
 

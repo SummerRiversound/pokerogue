@@ -151,6 +151,8 @@ describe("UI - egg screens' text", () => {
         { count: 6, columns: 1, beside: true },
       ]);
       expect(screen?.options?.at(-1)).toBe("Cancel");
+      // How long until the legendary machine's Pokémon changes, at midnight, then the vouchers held
+      expect(screen?.details?.[0]).toMatch(/ \d{2}:\d{2}:\d{2}$/);
 
       const presses = [
         Button.UP,
@@ -297,8 +299,14 @@ describe("UI - egg screens' text", () => {
       expect(drawnIndex(shown)).toBe(expected);
       expect(drawnCursor(shown)).toBe(handler["eggHatchData"][expected].pokemon.name);
       rowsSeen.add(Math.floor(expected / 11));
-      // The info panel beside the grid follows the highlighted Pokémon
-      expect(shown?.details?.length).toBeGreaterThan(0);
+      // The info panel beside the grid follows the highlighted Pokémon: number, name and gender, candies, ability,
+      // nature, IVs and egg moves, a line each
+      const { pokemon } = handler["eggHatchData"][expected];
+      expect(shown?.details?.[0]).toMatch(new RegExp(`^\\d{4} ${pokemon.species.name}( [♂♀])?`));
+      expect(shown?.details).toContainEqual(expect.stringMatching(/^Candy Count ×\d+$/));
+      expect(shown?.details).toContainEqual(expect.stringMatching(/^Ability:( \(\+\))? Ball Fetch$/));
+      expect(shown?.details).toContainEqual(expect.stringMatching(/^Max\. HP \d+ .*· Speed \d+/));
+      expect(shown?.details?.at(-1)).toMatch(/^Egg Moves: /);
       detailsSeen.add(JSON.stringify(shown?.details));
     }
     expect(detailsSeen.size).toBeGreaterThan(1);

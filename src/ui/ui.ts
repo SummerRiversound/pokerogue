@@ -127,6 +127,8 @@ function isCursorImage(obj: any): boolean {
 export class UI extends Phaser.GameObjects.Container {
   private _mode: UiMode = UiMode.MESSAGE;
   private _modeChain: UiMode[] = [];
+  /** The mode whose screen is still shown under the current one, which was set without clearing it */
+  private shownUnder: UiMode | undefined;
 
   private overlay: Phaser.GameObjects.Rectangle;
   private tooltipContainer: Phaser.GameObjects.Container;
@@ -288,10 +290,21 @@ export class UI extends Phaser.GameObjects.Container {
       return;
     }
     const messageHandler = this.getCurrentMessageHandler();
-    if (messageHandler === handler) {
-      return screenText;
+    const described = messageHandler === handler ? screenText : { ...messageHandler.getScreenText(), ...screenText };
+    return { ...described, ...this.getDetailsUnder(described.details) };
+  }
+
+  /**
+   * A small menu (an option list, a yes/no) opened over a screen without clearing it leaves that screen in view, so
+   * what it shows besides its options (the starter screen's panel, say) stays in the details, before the menu's own.
+   */
+  private getDetailsUnder(own: string[] | undefined): Pick<ScreenText, "details"> {
+    const under = this.shownUnder === undefined ? undefined : this.handlers[this.shownUnder];
+    if (!under?.active || ![UiMode.OPTION_SELECT, UiMode.CONFIRM].includes(this._mode)) {
+      return {};
     }
-    return { ...messageHandler.getScreenText(), ...screenText };
+    const details = [...(under.getScreenText()?.details ?? []), ...(own ?? [])];
+    return details.length > 0 ? { details } : {};
   }
 
   /**
@@ -643,6 +656,7 @@ export class UI extends Phaser.GameObjects.Container {
           if (clear) {
             this.getHandler().clear();
           }
+          this.shownUnder = clear || chainMode ? undefined : this._mode;
           if (chainMode && this._mode && !clear) {
             this._modeChain.push(this._mode);
             globalScene.updateGameInfo();
@@ -707,6 +721,7 @@ export class UI extends Phaser.GameObjects.Container {
       const doRevertMode = () => {
         this.getHandler().clear();
         this._mode = this._modeChain.pop()!; // TODO: is this bang correct?
+        this.shownUnder = undefined;
         globalScene.updateGameInfo();
         const touchControls = document.getElementById("touchControls");
         if (touchControls) {

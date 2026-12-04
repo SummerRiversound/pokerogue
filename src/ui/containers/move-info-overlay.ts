@@ -6,6 +6,7 @@ import { PokemonType } from "#enums/pokemon-type";
 import { TextStyle } from "#enums/text-style";
 import type { Move } from "#moves/move";
 import { addTextObject } from "#ui/text";
+import { describeMoveInfo, stripScreenTextFormatting } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { fixedInt, getLocalizedSpriteKey } from "#utils/common";
 import { addMask } from "#utils/mask-utils";
@@ -56,6 +57,8 @@ export class MoveInfoOverlay extends Phaser.GameObjects.Container implements Inf
   private descBg: Phaser.GameObjects.NineSlice;
 
   private options: MoveInfoOverlaySettings;
+  /** The move shown, for {@linkcode getScreenText} */
+  private move: Move | undefined;
 
   constructor(options?: MoveInfoOverlaySettings) {
     if (options?.onSide) {
@@ -186,6 +189,7 @@ export class MoveInfoOverlay extends Phaser.GameObjects.Container implements Inf
     this.cat.setFrame(MoveCategory[move.category].toLowerCase());
 
     this.desc.setText(move?.effect || "");
+    this.move = move;
 
     // stop previous scrolling effects and reset y position
     if (this.descScroll) {
@@ -218,6 +222,18 @@ export class MoveInfoOverlay extends Phaser.GameObjects.Container implements Inf
   clear() {
     this.setVisible(false);
     this.active = false;
+  }
+
+  /**
+   * @returns While it is shown, the move's info as one line (type, category, power, accuracy, then PP, as the box
+   * lists them; its type and category icons named) and its description; otherwise nothing
+   */
+  public getScreenText(): string[] {
+    if (!this.active || !this.move) {
+      return [];
+    }
+    const info = `${describeMoveInfo(this.move, this.move.type)} · ${i18next.t("fightUiHandler:pp")} ${this.pp.text}`;
+    return [info, stripScreenTextFormatting(this.desc.text)].filter(Boolean);
   }
 
   toggleInfo(visible: boolean): void {

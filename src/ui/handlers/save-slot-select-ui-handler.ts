@@ -511,6 +511,8 @@ class SessionSlot extends Phaser.GameObjects.Container {
   private loadingLabel: Phaser.GameObjects.Text;
   /** The lines of text shown once the save has loaded, top to bottom */
   private readonly dataLabels: Phaser.GameObjects.Text[] = [];
+  /** What the party and item icons beside the lines show: each member's name and level, and each item's name */
+  private readonly iconTexts: string[] = [];
   public saveData: SessionSaveData;
 
   constructor(slotId: number) {
@@ -608,6 +610,7 @@ class SessionSlot extends Phaser.GameObjects.Container {
     this.dataLabels.push(gameModeLabel, timestampLabel, playTimeLabel);
 
     const pokemonIconsContainer = globalScene.add.container(144, 16);
+    const members: string[] = [];
     data.party.forEach((p: PokemonData, i: number) => {
       const iconContainer = globalScene.add.container(26 * i, 0);
       iconContainer.setScale(0.75);
@@ -626,6 +629,7 @@ class SessionSlot extends Phaser.GameObjects.Container {
 
       iconContainer.add([icon, text]);
       pokemonIconsContainer.add(iconContainer);
+      members.push(`${pokemon.getNameToRender()} ${text.text}`);
 
       pokemon.destroy();
     });
@@ -635,6 +639,7 @@ class SessionSlot extends Phaser.GameObjects.Container {
     const modifierIconsContainer = globalScene.add.container(148, 38);
     modifierIconsContainer.setScale(0.5);
     let visibleModifierIndex = 0;
+    const items: string[] = [];
     for (const m of data.modifiers) {
       // biome-ignore lint/performance/noDynamicNamespaceImportAccess: removed in modifier rework
       const modifier = m.toModifier(Modifier[m.className]);
@@ -642,9 +647,10 @@ class SessionSlot extends Phaser.GameObjects.Container {
         continue;
       }
       const icon = modifier?.getIcon(false);
-      if (icon) {
+      if (modifier && icon) {
         icon.setPosition(24 * visibleModifierIndex, 0);
         modifierIconsContainer.add(icon);
+        items.push(modifier.type.name);
       }
       if (++visibleModifierIndex === 12) {
         break;
@@ -652,12 +658,16 @@ class SessionSlot extends Phaser.GameObjects.Container {
     }
 
     this.add(modifierIconsContainer);
+    this.iconTexts.push(...[members, items].filter(names => names.length > 0).map(names => names.join(", ")));
   }
 
-  /** @returns The slot's lines of text top to bottom: its run's name, mode and wave, date and play time, or why there is none */
+  /**
+   * @returns The slot's lines of text top to bottom (its run's name, mode and wave, date and play time, or why there
+   * is none), then what its icons show: the party, each by name and level, and the items
+   */
   getScreenText(): string[] {
     const lines = this.dataLabels.length > 0 ? this.dataLabels : [this.loadingLabel];
-    return lines.map(label => stripScreenTextFormatting(label.text));
+    return [...lines.map(label => stripScreenTextFormatting(label.text)), ...this.iconTexts];
   }
 
   load(): Promise<boolean> {

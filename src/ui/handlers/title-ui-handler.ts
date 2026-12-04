@@ -16,6 +16,7 @@ import type { SettingsUpdateEventArgs } from "#types/event-bus-types";
 import { TimedEventDisplay } from "#ui/event-display";
 import { OptionSelectUiHandler } from "#ui/option-select-ui-handler";
 import { addTextObject } from "#ui/text";
+import { type ScreenText, stripScreenTextFormatting } from "#ui/ui-handler";
 import { fixedInt, randInt, randItem } from "#utils/common";
 import { getEnumValues } from "#utils/enums";
 import i18next, { type TOptions } from "i18next";
@@ -256,6 +257,18 @@ export class TitleUiHandler extends OptionSelectUiHandler {
     const aprilFools = timedEventManager.isAprilFoolsActive();
     const logoKey = timedEventManager.getLogoKey();
     return aprilFools === !!randInt(FAKE_TITLE_LOGO_CHANCE) ? "logo_fake" : logoKey;
+  }
+
+  /**
+   * The menu, with what the title shows around it as details: the splash message and version under the logo, then
+   * who is logged in and how many players are online, over the menu
+   */
+  public override getScreenText(): ScreenText {
+    const shown = [this.splashMessageText, this.appVersionText, this.usernameLabel, this.playerCountLabel];
+    return {
+      ...super.getScreenText(),
+      details: shown.map(text => stripScreenTextFormatting(text.text)).filter(Boolean),
+    };
   }
 
   /** Adds a snow effect on the title screen during the winter season. */

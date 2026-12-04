@@ -69,7 +69,7 @@ import {
   getTextStyleOptions,
   updateCandyCountTextStyle,
 } from "#ui/text";
-import { type ScreenText, stripScreenTextFormatting } from "#ui/ui-handler";
+import { describeTypeIcons, type ScreenText, stripScreenTextFormatting } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { argbFromRgba, rgbHexToRgba } from "#utils/color-utils";
 import { BooleanHolder, getLocalizedSpriteKey, padInt } from "#utils/common";
@@ -242,6 +242,8 @@ export class PokedexPageUiHandler extends MessageUiHandler {
   private pokemonHatchedIcon: Phaser.GameObjects.Sprite;
   private pokemonHatchedCountText: Phaser.GameObjects.Text;
   private pokemonShinyIcons: Phaser.GameObjects.Sprite[];
+  /** The shiny variants the shown icons mark as unlocked (`★1`), the one shown bracketed, for the screen text */
+  private shinyIconTexts: string[] = [];
 
   private activeTooltip: "ABILITY" | "PASSIVE" | "CANDY" | undefined;
   private instructionsContainer: Phaser.GameObjects.Container;
@@ -1168,14 +1170,45 @@ export class PokedexPageUiHandler extends MessageUiHandler {
   /**
    * Lists the menu, one line per entry (Left and Right turn the page to the previous or next species instead),
    * with the species shown as details; with the ribbon tray open, its ribbons as the six-column grid the game
-   * draws to the right of the menu.
+   * draws to the right of the menu. The details are the species panel (number, name and gender, form, category,
+   * types, growth rate and luck, candies, caught and hatched counts, unlocked shiny variants, or that it is uncaught;
+   * the IVs while shown) and whichever info box is open (base stats, a move's info, an ability's description).
    */
   public override getScreenText(): ScreenText {
     // The menu is one text object, a line per entry
     const menu = this.optionSelectText.text.split("\n").map(stripScreenTextFormatting);
-    const details = [this.pokemonNumberText, this.pokemonNameText, this.pokemonFormText, this.pokemonCategoryText]
-      .filter(text => text.visible && text.text)
-      .map(text => stripScreenTextFormatting(text.text));
+    const shown = (obj: { visible: boolean }) => obj.visible !== false;
+    const text = (obj: Phaser.GameObjects.Text) => (shown(obj) ? stripScreenTextFormatting(obj.text) : "");
+    const line = (...parts: string[]) => parts.filter(Boolean).join(" · ");
+    const caughtHatched = shown(this.pokemonCaughtHatchedContainer)
+      ? line(
+          shown(this.pokemonCandyContainer)
+            ? `${i18next.t("filterBar:sortByCandies")} ${text(this.pokemonCandyCountText)}`
+            : "",
+          `${i18next.t("gameStatsUiHandler:pokemonCaught")} ${text(this.pokemonCaughtCountText)}`,
+          shown(this.pokemonHatchedCountText)
+            ? `${i18next.t("gameStatsUiHandler:eggsHatched")} ${text(this.pokemonHatchedCountText)}`
+            : "",
+        )
+      : "";
+    const details = [
+      [this.pokemonNumberText, this.pokemonNameText, this.pokemonGenderText].map(text).filter(Boolean).join(" "),
+      text(this.pokemonFormText),
+      text(this.pokemonCategoryText),
+      describeTypeIcons(this.type1Icon, this.type2Icon),
+      line(
+        text(this.pokemonGrowthRateText)
+          && `${text(this.pokemonGrowthRateLabelText)} ${text(this.pokemonGrowthRateText)}`,
+        text(this.pokemonLuckText) && `${text(this.pokemonLuckLabelText)} ${text(this.pokemonLuckText)}`,
+      ),
+      caughtHatched,
+      this.shinyIconTexts.length > 0 ? `${i18next.t("common:shinyOnHover")} ${this.shinyIconTexts.join(" ")}` : "",
+      text(this.pokemonUncaughtText),
+      this.statsMode && shown(this.statsContainer) ? this.statsContainer.getScreenText() : "",
+      ...this.baseStatsOverlay.getScreenText(),
+      ...this.moveInfoOverlay.getScreenText(),
+      ...this.infoOverlay.getScreenText(),
+    ].filter(Boolean);
     if (!this.isRibbonTrayOpen) {
       return { ...super.getScreenText(), options: menu, cursor: this.cursor, details };
     }
@@ -2414,6 +2447,7 @@ export class PokedexPageUiHandler extends MessageUiHandler {
         this.type2Icon.setVisible(true);
         this.pokemonLuckLabelText.setVisible(false);
         this.pokemonLuckText.setVisible(false);
+        this.shinyIconTexts = [];
         for (const icon of this.pokemonShinyIcons) {
           icon.setVisible(false);
         }
@@ -2442,6 +2476,7 @@ export class PokedexPageUiHandler extends MessageUiHandler {
       this.type2Icon.setVisible(false);
       this.pokemonLuckLabelText.setVisible(false);
       this.pokemonLuckText.setVisible(false);
+      this.shinyIconTexts = [];
       for (const icon of this.pokemonShinyIcons) {
         icon.setVisible(false);
       }
@@ -2684,6 +2719,7 @@ export class PokedexPageUiHandler extends MessageUiHandler {
 
         const defaultProps = this.getCurrentDexProps(species.speciesId);
 
+        this.shinyIconTexts = [];
         for (let v = 0; v < 3; v++) {
           const icon = this.pokemonShinyIcons[v];
           if (v < this.availableVariants) {
@@ -2692,7 +2728,9 @@ export class PokedexPageUiHandler extends MessageUiHandler {
             } else if (shiny && v === defaultProps.variant) {
               const tint = getVariantTint(v as Variant);
               icon.setTint(tint);
+              this.shinyIconTexts.push(`[★${v + 1}]`);
             } else {
+              this.shinyIconTexts.push(`★${v + 1}`);
               icon.setTint(0x808080);
             }
             icon.setVisible(true);
@@ -2740,6 +2778,7 @@ export class PokedexPageUiHandler extends MessageUiHandler {
         this.pokemonUncaughtText.setVisible(true);
         this.pokemonCaughtHatchedContainer.setVisible(false);
         this.pokemonCandyContainer.setVisible(false);
+        this.shinyIconTexts = [];
         for (const icon of this.pokemonShinyIcons) {
           icon.setVisible(false);
         }

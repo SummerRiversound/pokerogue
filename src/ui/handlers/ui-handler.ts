@@ -1,7 +1,7 @@
 import { globalScene } from "#app/global-scene";
 import type { Button } from "#enums/buttons";
 import { MoveCategory } from "#enums/move-category";
-import type { PokemonType } from "#enums/pokemon-type";
+import { PokemonType } from "#enums/pokemon-type";
 import type { Move } from "#moves/move";
 import { getPokemonTypeLocaleKey } from "#utils/i18n";
 import { toTitleCase } from "#utils/strings";
@@ -71,6 +71,23 @@ export function describeMoveInfo(move: Move, type: PokemonType): string {
     `${i18next.t("fightUiHandler:power")} ${move.power >= 0 ? move.power : "---"}`,
     `${i18next.t("fightUiHandler:accuracy")} ${move.accuracy >= 0 ? move.accuracy : "---"}`,
   ].join(" · ");
+}
+
+/**
+ * Name the types that type icons show, as the game's type icons are images with no text of their own
+ * @param icons - The type icons, each showing its type by its frame (`grass`, say); hidden ones are skipped
+ * @returns The types' names joined by ` / `, or `""` when none is shown
+ */
+export function describeTypeIcons(...icons: Phaser.GameObjects.Sprite[]): string {
+  return icons
+    .flatMap(icon => {
+      // Typed loosely: test stand-ins keep the frame's name as the frame itself and leave visibility unset
+      const { visible, frame } = icon as { visible?: boolean; frame?: string | { name?: string } };
+      const type =
+        PokemonType[(typeof frame === "string" ? frame : frame?.name)?.toUpperCase() as keyof typeof PokemonType];
+      return visible === false || type === undefined ? [] : [i18next.t(getPokemonTypeLocaleKey(type))];
+    })
+    .join(" / ");
 }
 
 /**

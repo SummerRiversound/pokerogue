@@ -3,6 +3,7 @@ import { globalScene } from "#app/global-scene";
 import { settings } from "#app/global-settings-manager";
 import { TextStyle } from "#enums/text-style";
 import { addTextObject } from "#ui/text";
+import { stripScreenTextFormatting } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { fixedInt } from "#utils/common";
 import { addMask } from "#utils/mask-utils";
@@ -146,6 +147,12 @@ export class PokedexInfoOverlay extends Phaser.GameObjects.Container implements 
   clear() {
     this.setVisible(false);
     this.active = false;
+  }
+
+  /** @returns While it is shown, its text (an ability's description, say); otherwise nothing */
+  public getScreenText(): string[] {
+    const text = this.active ? stripScreenTextFormatting(this.desc.text) : "";
+    return text ? [text] : [];
   }
 
   toggleInfo(visible: boolean): void {

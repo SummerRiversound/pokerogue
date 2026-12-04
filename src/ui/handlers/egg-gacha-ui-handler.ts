@@ -778,7 +778,8 @@ export class EggGachaUiHandler extends MessageUiHandler {
         { count: machines.length, columns: machines.length },
         { count: pulls.length + 1, columns: 1, beside: true },
       ],
-      details: vouchers,
+      // The legendary machine also shows how long until its Pokémon changes
+      details: [`${legendary} ${this.legendaryExpiration.text}`, ...vouchers],
     };
   }
 
