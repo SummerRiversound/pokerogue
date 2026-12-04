@@ -679,13 +679,11 @@ export class MysteryEncounterUiHandler extends UiHandler {
         : [];
     const cursor = this.getCursor();
     return {
-      // View Party sits above the option buttons, which run two to a row
-      options: [stripScreenTextFormatting(buttons.at(-1)!.text), ...options],
-      cursor: cursor === this.viewPartyIndex ? 0 : cursor + 1,
-      groups: [
-        { count: 1, columns: 1 },
-        { count: options.length, columns: 2 },
-      ],
+      // The option buttons run two to a row; View Party sits above them at the right, so it heads the right-hand
+      // column, a gap to its left, where Up from either top option and Right from the top-right one reach it
+      options: ["", stripScreenTextFormatting(buttons.at(-1)!.text), ...options],
+      cursor: cursor === this.viewPartyIndex ? 1 : cursor + 2,
+      groups: [{ count: options.length + 2, columns: 2 }],
       details: [
         ...textsIn(this.descriptionContainer),
         ...textsIn(this.tooltipContainer),
