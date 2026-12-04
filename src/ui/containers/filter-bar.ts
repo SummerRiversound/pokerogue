@@ -93,6 +93,11 @@ export class FilterBar extends Phaser.GameObjects.Container {
     return this.columns[index];
   }
 
+  /** @returns The filters' titles, left to right as drawn */
+  public getLabelTexts(): string[] {
+    return this.labels.map(label => label.text);
+  }
+
   /**
    * Highlight the labels of the FilterBar if the filters are different from their default values
    */
