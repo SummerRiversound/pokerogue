@@ -26,7 +26,7 @@ import { getVariantTint } from "#sprites/variant";
 import { achvs } from "#system/achv";
 import type { ConfirmModeConfig, OptionSelectItem } from "#types/ui-types";
 import { addBBCodeTextObject, addTextObject, getBBCodeFrag, getTextColor, updateCandyCountTextStyle } from "#ui/text";
-import { UiHandler } from "#ui/ui-handler";
+import { type ScreenText, stripScreenTextFormatting, UiHandler } from "#ui/ui-handler";
 import { argbFromRgba, rgbHexToRgba } from "#utils/color-utils";
 import { fixedInt, formatStat, getBiomeName, getLocalizedSpriteKey, getShinyDescriptor, padInt } from "#utils/common";
 import { getEnumValues } from "#utils/enums";
@@ -1469,6 +1469,69 @@ export class SummaryUiHandler extends UiHandler {
       duration: instant ? 0 : 250,
       ease: "Sine.easeIn",
     });
+  }
+
+  /**
+   * Describes the screen as the game lays it out: the page tabs as one row along the top, which Left/Right walk;
+   * on the moves page while picking a move, the move list under them (four moves and the last row: Cancel, or the
+   * move being learned), which Up/Down walk round, a move picked to swap marked ✓. Everything else the page shows,
+   * line by line, is a detail. Left from the move list returns to the Stats tab, up and left of it as drawn.
+   */
+  override getScreenText(): ScreenText {
+    // The tabs are pixel-text images with no text of their own
+    const tabs = ["Profile", "Stats", "Moves"];
+    const pp = (left: number, max: number) => `${padInt(left, 2, "  ")}/${padInt(max, 2, "  ")}`;
+    // Read from the moveset rather than the rows, which a swap reorders
+    const moveRows = [0, 1, 2, 3].map(row => {
+      const move = this.pokemon?.moveset[row];
+      const text = move ? `${move.getName()} ${pp(move.getMovePp() - move.ppUsed, move.getMovePp())}` : "- --/--";
+      return `${row === this.selectedMoveIndex ? "✓ " : ""}${text}`;
+    });
+    const lastRow =
+      this.summaryUiMode === SummaryUiMode.LEARN_MOVE && this.newMove
+        ? `${this.newMove.name} ${pp(this.newMove.pp, this.newMove.pp)}`
+        : i18next.t("pokemonSummary:cancel");
+    const moves = this.moveSelect ? [...moveRows, lastRow] : [];
+
+    // Every other text shown, grouped into lines by height; the move rows are options while they can be picked
+    const skipped = new Set<unknown>(this.moveSelect ? [this.moveRowsContainer, this.extraMoveRowContainer] : []);
+    const lines = new Map<number, { x: number; text: string }[]>();
+    // Typed loosely: this walks both real Phaser objects and the lighter stand-ins used in tests
+    const visit = (obj: any, parentX: number, parentY: number): void => {
+      if (!obj || obj.visible === false || obj.alpha === 0 || skipped.has(obj)) {
+        return;
+      }
+      const x = parentX + (obj.x ?? 0);
+      const y = parentY + (obj.y ?? 0);
+      const text = typeof obj.text === "string" ? stripScreenTextFormatting(obj.text) : "";
+      if (text) {
+        const row = Math.round(y / 4);
+        lines.set(row, [...(lines.get(row) ?? []), { x, text }]);
+      }
+      for (const child of obj.list ?? []) {
+        visit(child, x, y);
+      }
+    };
+    visit(this.summaryContainer, 0, 0);
+    const details = [...lines.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([, texts]) =>
+        texts
+          .sort((a, b) => a.x - b.x)
+          .map(({ text }) => text)
+          .join(" "),
+      );
+
+    return {
+      ...super.getScreenText(),
+      options: [...tabs, ...moves],
+      cursor: this.moveSelect ? tabs.length + this.moveCursor : this.cursor,
+      groups: [
+        { count: tabs.length, columns: tabs.length },
+        ...(moves.length > 0 ? [{ count: moves.length, columns: 1 }] : []),
+      ],
+      details,
+    };
   }
 
   clear() {
