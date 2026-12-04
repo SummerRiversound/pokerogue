@@ -1972,8 +1972,8 @@ export class PartyUiHandler extends MessageUiHandler {
   }
 
   /**
-   * Lists each party member's row as shown (name, level, HP...) then Cancel (and the discard toggle when shown),
-   * or, once a member is picked, that member's menu.
+   * Lists each party member's row as shown (name, level, HP...) in the game's arrow order: the leads, the
+   * item-transfer toggle when shown, the bench, then Cancel; or, once a member is picked, that member's menu.
    */
   override getScreenText(): ScreenText {
     // Typed loosely: the rows hold real Phaser objects in the game and lighter stand-ins in tests
@@ -1997,14 +1997,23 @@ export class PartyUiHandler extends MessageUiHandler {
       return { ...super.getScreenText(), options, cursor: this.optionsCursor };
     }
 
-    const buttons = [
-      this.partyCancelButton,
-      ...(this.partyDiscardModeButton.visible ? [this.partyDiscardModeButton] : []),
-    ];
-    const options = [...this.partySlots, ...buttons].map(rowText);
-    // The cursor counts six member slots, then Cancel at 6 and the discard toggle at 7
-    const cursor = this.cursor < 6 ? this.cursor : this.partySlots.length + this.cursor - 6;
-    return { ...super.getScreenText(), options, cursor };
+    // The game puts the leads in big slots on the left, the bench in a column on the right and Cancel below it,
+    // with the item-transfer toggle under the leads. Up/Down walk all of them in one loop (leads, toggle, bench,
+    // Cancel) while Left/Right only jump between the sides, so one list group per side, stacked in that loop's
+    // order, keeps every Up/Down press on the next drawn row; side by side would break that loop's order.
+    const leads = this.partySlots.slice(0, globalScene.currentBattle.getBattlerCount());
+    const bench = this.partySlots.slice(leads.length);
+    const toggle = this.isItemManageMode() ? [this.partyDiscardModeButton] : [];
+    const runs: Phaser.GameObjects.Container[][] = [leads, toggle, bench, [this.partyCancelButton]].filter(
+      run => run.length > 0,
+    );
+    const options = runs.flat().map(rowText);
+    const groups = runs.map(run => ({ count: run.length, columns: 1 }));
+    // The game's cursor counts six member slots, then Cancel at 6 and the toggle at 7
+    const cursorTarget =
+      this.cursor < 6 ? this.partySlots[this.cursor] : this.cursor === 6 ? this.partyCancelButton : toggle[0];
+    const cursor = runs.flat().indexOf(cursorTarget);
+    return { ...super.getScreenText(), options, cursor, groups };
   }
 
   clear() {
