@@ -217,6 +217,56 @@ describe("Terminal client - screen looks", () => {
     });
   }
 
+  /** A reward screen: a shop row, the rewards and the buttons, each three across, with a description */
+  const rewards: Frame = {
+    ...frame,
+    options: [
+      "상처약 ₽36",
+      "PP에이드 ₽72",
+      "기력의조각 ₽360",
+      "분발",
+      "슈퍼볼 5개",
+      "스피드업",
+      "갱신 ₽250",
+      "",
+      "파티 확인",
+    ],
+    groups: [
+      { count: 3, columns: 3 },
+      { count: 3, columns: 3 },
+      { count: 3, columns: 3 },
+    ],
+    cursor: 3,
+    details: ["포켓몬 1마리의 공격을 일시적으로 올려 줍니다. 이 설명은 길어서 좁은 칸에서는 여러 줄로 감깁니다."],
+  };
+  /** How far apart two options start on the line holding both */
+  const apart = (lines: string[], left: string, right: string) => {
+    const line = lines.find(text => text.includes(left) && text.includes(right)) ?? "";
+    return displayWidth(line.slice(0, line.indexOf(right))) - displayWidth(line.slice(0, line.indexOf(left)));
+  };
+
+  for (const look of LOOKS) {
+    it(`${look} keeps grids among other groups together on a wide screen, each column under the one above`, () => {
+      const lines = stripAnsi(renderLook(look, rewards, labels, 160)).split("\n");
+      expect(apart(lines, "상처약", "PP에이드")).toBeLessThan(30);
+      // Columns stay level across the groups, as the game lines its rows up
+      expect(apart(lines, "상처약", "PP에이드")).toBe(apart(lines, "분발", "슈퍼볼"));
+      expect(apart(lines, "상처약", "기력의조각")).toBe(apart(lines, "갱신", "파티 확인"));
+    });
+
+    it(`${look} puts the details beside the options from 120 columns, and under them below that`, () => {
+      const wide = stripAnsi(renderLook(look, rewards, labels, 120)).split("\n");
+      expect(wide.some(line => line.includes("상처약") && line.includes("포켓몬 1마리의"))).toBe(true);
+      for (const line of wide) {
+        expect(displayWidth(line)).toBeLessThanOrEqual(120);
+      }
+      const narrow = stripAnsi(renderLook(look, rewards, labels, 80)).split("\n");
+      expect(narrow.findIndex(line => line.includes("포켓몬 1마리의"))).toBeGreaterThan(
+        narrow.findIndex(line => line.includes("파티 확인")),
+      );
+    });
+  }
+
   for (const look of LOOKS) {
     it(`${look} draws a message still being typed in the message box, without ▼`, () => {
       const typing = { ...frame, options: [], details: [], prompt: "야생 구구는" };
@@ -321,7 +371,8 @@ describe("Terminal client - screen looks", () => {
     }
     const under = boxed[boxed.indexOf(top) + 1 + frame.field.length + 2] ?? "";
     expect(displayWidth(top.slice(0, top.indexOf("┬")))).toBe(divider(boxed[boxed.indexOf(top) + 1]));
-    expect(displayWidth(under.slice(0, under.indexOf("┴")))).toBe(divider(boxed[boxed.indexOf(top) + 1]));
+    // ┼ where the options' divider from their details carries the line on down
+    expect(displayWidth(under.slice(0, under.search(/[┴┼]/)))).toBe(divider(boxed[boxed.indexOf(top) + 1]));
   });
 
   for (const look of LOOKS) {
