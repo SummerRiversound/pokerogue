@@ -8,6 +8,10 @@ type Config = Record<string, any>;
 
 export interface TimedTween {
   targets: object[];
+  /** The time the tween takes in all, delay included (one run through, for one that repeats forever) */
+  readonly duration: number;
+  /** The time it has run so far, delay included */
+  readonly elapsed: number;
   getValue(): number | null;
   isPlaying(): boolean;
   pause(): TimedTween;
@@ -16,6 +20,8 @@ export interface TimedTween {
   stop(): TimedTween;
   remove(): TimedTween;
   destroy(): void;
+  /** Run faster (above 1) or slower (below 1) from now on */
+  setTimeScale(scale: number): TimedTween;
 }
 
 export interface TimedChain extends TimedTween {
@@ -50,7 +56,9 @@ const SETTINGS = new Set([
   "onCompleteParams",
 ]);
 
-const time = (value: unknown, fallback: number) => (typeof value === "number" ? value : fallback);
+/** A time setting, or the fallback when it is missing or not a finite number (a NaN the game computed, say) */
+const time = (value: unknown, fallback: number) =>
+  typeof value === "number" && Number.isFinite(value) ? value : fallback;
 /** The targets as a list, without the missing ones the game sometimes passes (an empty field slot) */
 const asArray = (targets: unknown): object[] =>
   (Array.isArray(targets) ? targets : [targets]).filter(target => typeof target === "object" && target !== null);
@@ -102,6 +110,9 @@ export function createTimedTweens(now: () => number) {
     let started = false;
     let finished = false;
     let repeatsDone = 0;
+    let yoyosDone = 0;
+    let loopsDone = 0;
+    let timeScale = 1;
     let progress = 0;
     const from = time(config.from, 0);
     const to = time(config.to, 1);
@@ -137,6 +148,16 @@ export function createTimedTweens(now: () => number) {
 
     const handle: TimedTween = {
       targets,
+      get duration() {
+        return Number.isFinite(total) ? total : delay + once;
+      },
+      get elapsed() {
+        return elapsed;
+      },
+      setTimeScale: (scale: number) => {
+        timeScale = scale;
+        return handle;
+      },
       getValue: () =>
         counter ? from + (to - from) * progress : moves.length > 0 ? moves[0].target[moves[0].key] : null,
       isPlaying: () => !finished && !paused,
@@ -174,7 +195,7 @@ export function createTimedTweens(now: () => number) {
           last = at;
           return;
         }
-        elapsed += at - last;
+        elapsed += (at - last) * timeScale;
         last = at;
         if (!started) {
           if (elapsed < delay) {
@@ -196,6 +217,21 @@ export function createTimedTweens(now: () => number) {
         while (repeatsDone < cyclesEnded && (repeat < 0 || repeatsDone < repeat) && !finished) {
           repeatsDone++;
           config.onRepeat?.(handle, targets[0]);
+        }
+        // A yoyo turns back once its way out and hold are over, in each repeat; a loop starts the repeats over
+        const turnsAt = duration + hold;
+        const yoyos =
+          config.yoyo && t >= turnsAt
+            ? Math.min(Math.floor((t - turnsAt) / period) + 1, repeat < 0 ? Number.POSITIVE_INFINITY : repeat + 1)
+            : 0;
+        while (yoyosDone < yoyos && !finished) {
+          yoyosDone++;
+          config.onYoyo?.(handle, targets[0]);
+        }
+        const loops = Number.isFinite(once) && t >= once ? Math.floor(t / (once + loopDelay)) : 0;
+        while (loopsDone < loops && (loop < 0 || loopsDone < loop) && !finished) {
+          loopsDone++;
+          config.onLoop?.(handle, targets[0]);
         }
         if (finished) {
           return;
@@ -221,7 +257,8 @@ export function createTimedTweens(now: () => number) {
     const steps: Config[] = config.tweens ?? [];
     let loopsLeft = time(config.loop, 0);
     let stopped = false;
-    let paused = false;
+    let paused = !!config.paused;
+    let timeScale = 1;
     const startAt = (index: number) => {
       if (stopped) {
         return;
@@ -230,6 +267,7 @@ export function createTimedTweens(now: () => number) {
         if (loopsLeft !== 0) {
           loopsLeft = loopsLeft > 0 ? loopsLeft - 1 : loopsLeft;
           handle.currentTween = makeTween({ targets: [], duration: time(config.loopDelay, 0) }, true, () => startAt(0));
+          handle.currentTween.setTimeScale(timeScale);
           return;
         }
         handle.currentTween = undefined;
@@ -238,6 +276,7 @@ export function createTimedTweens(now: () => number) {
       }
       const step = steps[index];
       handle.currentTween = makeTween({ targets: config.targets, ...step }, false, () => startAt(index + 1));
+      handle.currentTween.setTimeScale(timeScale);
       if (paused) {
         handle.currentTween.pause();
       }
@@ -245,6 +284,17 @@ export function createTimedTweens(now: () => number) {
     const handle: TimedChain = {
       targets: asArray(config.targets),
       currentTween: undefined,
+      get duration() {
+        return handle.currentTween?.duration ?? 0;
+      },
+      get elapsed() {
+        return handle.currentTween?.elapsed ?? 0;
+      },
+      setTimeScale: (scale: number) => {
+        timeScale = scale;
+        handle.currentTween?.setTimeScale(scale);
+        return handle;
+      },
       getValue: () => handle.currentTween?.getValue() ?? null,
       isPlaying: () => !stopped && !paused,
       pause: () => {
@@ -270,6 +320,9 @@ export function createTimedTweens(now: () => number) {
     };
     if (config.delay) {
       handle.currentTween = makeTween({ targets: [], duration: time(config.delay, 0) }, true, () => startAt(0));
+      if (paused) {
+        handle.currentTween.pause();
+      }
     } else {
       startAt(0);
     }

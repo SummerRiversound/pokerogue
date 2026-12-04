@@ -32,7 +32,13 @@ import { initializeGame } from "#init/init";
 import { SUPPORTED_LANGUAGE_ENTRIES } from "#system/supported-languages";
 import { GameWrapper } from "#test/framework/game-wrapper";
 import { MockClock } from "#test/mocks/mock-clock";
+import { MockContainer } from "#test/mocks/mocks-container/mock-container";
+import { MockGraphics } from "#test/mocks/mocks-container/mock-graphics";
 import { MockImage } from "#test/mocks/mocks-container/mock-image";
+import { MockRectangle } from "#test/mocks/mocks-container/mock-rectangle";
+import { MockSprite } from "#test/mocks/mocks-container/mock-sprite";
+import { MockText } from "#test/mocks/mocks-container/mock-text";
+import { MockTexture } from "#test/mocks/mocks-container/mock-texture";
 import { AwaitableUiHandler } from "#ui/awaitable-ui-handler";
 import { UI } from "#ui/ui";
 import fs from "node:fs";
@@ -42,6 +48,7 @@ import Phaser from "phaser";
 import BBCodeText from "phaser4-rex-plugins/plugins/bbcodetext";
 import { arrowsByPosition, arrowToward, findOption, groupAround } from "./find-option";
 import { type Frame, LOOKS, type LookName, type OptionHit, renderLook, renderLookWithHits, stripAnsi } from "./looks";
+import { addMissingSetters } from "./stand-ins";
 import { createTimedTweens } from "./timed-tweens";
 
 // Taken before the stand-in text objects replace them with loggers
@@ -317,6 +324,8 @@ audioManager.replaceBgmUntilEnd = () => null!;
 BBCodeText.prototype.destroy = () => null;
 BBCodeText.prototype.resize = () => null as any;
 Phaser.GameObjects.Image = MockImage as any;
+// The game's tweens reach setters the tests never do (every stand-in class derives from one of these)
+addMissingSetters(MockContainer, MockGraphics, MockRectangle, MockSprite, MockText, MockTexture);
 
 /** Whether a tutorial is running: the game dims the screen behind it with an overlay */
 const tutorialShowing = (on: UI): boolean =>
@@ -325,12 +334,19 @@ const tutorialShowing = (on: UI): boolean =>
 /** The battle log: what happened, without the tutorials and dialogue shown in between */
 const log: string[] = [];
 // Keep the real message functions (the stand-in text objects replace them with loggers), and record each message
-// as it is shown; dialogue (a speaker's lines, tutorials) is never recorded
+// as it is shown; dialogue (a speaker's lines, tutorials) is never recorded, nor the reward screen's description of
+// the highlighted item, which it shows in the message box as the cursor moves
 const logged = <F extends (text: string, ...rest: any[]) => void>(fn: F) =>
   function (this: UI, text: string, ...rest: any[]) {
     const message = cleanMessage(text);
     // A message with `$` page breaks comes back here once per page; log the pages, not the whole
-    if (message && !text.includes("$") && log.at(-1) !== message && !tutorialShowing(this)) {
+    if (
+      message
+      && !text.includes("$")
+      && log.at(-1) !== message
+      && !tutorialShowing(this)
+      && this.mode !== UiMode.MODIFIER_SELECT
+    ) {
       log.push(message);
     }
     return fn.call(this, text, ...rest);
@@ -386,9 +402,18 @@ const waitsToContinue = (): boolean => {
   );
 };
 
+/**
+ * What the screen shows: the active screen's description, or the battle message box's text while the screen
+ * describes nothing (the title stays the mode while the first wave's opening lines are typed)
+ */
+const screenText = () => {
+  const box = ui.getMessageHandler().getScreenText();
+  return ui.getScreenText() ?? (box?.message ? box : undefined);
+};
+
 const buildFrame = (): Frame => {
   const battle = scene.currentBattle;
-  const screen = ui.getScreenText();
+  const screen = screenText();
   const message = screen ? screen.message : labels.noText(UiMode[ui.mode]);
   const waiting = waitsToContinue();
   // The message box's text is drawn in the message box, typed as far as the game has typed it, and joins the log
