@@ -431,7 +431,7 @@ const waitsToContinue = (): boolean => {
 
 /**
  * What the screen shows: the active screen's description, or the battle message box's text while the screen
- * describes nothing (the title stays the mode while the first wave's opening lines are typed)
+ * describes nothing
  */
 const screenText = () => {
   const box = ui.getMessageHandler().getScreenText();
