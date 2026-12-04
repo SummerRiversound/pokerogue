@@ -19,7 +19,7 @@ export function findOption(options: readonly string[], query: string, from: numb
 }
 
 /** How a screen lays out its options: runs of `count` options, `columns` a row */
-type Groups = readonly { count: number; columns: number }[] | undefined;
+type Groups = readonly { count: number; columns: number; shownRows?: unknown }[] | undefined;
 
 /**
  * @param groups - The screen's groups; without them the options are one list
@@ -89,9 +89,20 @@ export function arrowsByPosition(
 /** Search pays off only in a group too long to walk with the arrows at a glance */
 const SEARCHABLE = 10;
 
+/** Which of the key help's keys move, go back, search and select */
+export interface KeyRoles {
+  arrows: string;
+  back: string;
+  search: string;
+  /** Keys that act on the highlighted option (select, start) */
+  select: readonly string[];
+}
+
 /**
- * Keep the key help to the keys that do something on this screen: with no cursor there is nothing to move or
- * select, and `/` searches only a group of {@linkcode SEARCHABLE} or more options
+ * Keep the key help to the keys that do something on this screen. With no cursor there is nothing to select, and
+ * the arrows only scroll a screen that scrolls (game stats); a screen of its own (it lists options, maybe none, as
+ * an empty run history does) is still left with back, while the battle's message box is not. `/` searches only a
+ * group of {@linkcode SEARCHABLE} or more options.
  * @param keys - Every key the help can name, by the key as shown
  * @param screen - The screen's options, cursor and groups
  * @returns The keys to show, in the order given
@@ -99,13 +110,20 @@ const SEARCHABLE = 10;
 export function keysFor<T extends [key: string, does: string]>(
   keys: readonly T[],
   screen: { options?: readonly string[]; cursor?: number; groups?: Groups } | undefined,
-  moveKeys: readonly string[],
-  searchKey: string,
+  roles: KeyRoles,
 ): T[] {
   const total = screen?.options?.length ?? 0;
   if (screen?.cursor === undefined || total === 0) {
-    return keys.filter(([key]) => !moveKeys.includes(key) && key !== searchKey);
+    const scrolls = screen?.groups?.some(group => group.shownRows) ?? false;
+    const ownScreen = screen?.options !== undefined;
+    return keys.filter(
+      ([key]) =>
+        !roles.select.includes(key)
+        && key !== roles.search
+        && (key !== roles.arrows || scrolls)
+        && (key !== roles.back || ownScreen),
+    );
   }
   const searchable = groupAround(screen.groups, total, screen.cursor).count >= SEARCHABLE;
-  return keys.filter(([key]) => searchable || key !== searchKey);
+  return keys.filter(([key]) => searchable || key !== roles.search);
 }

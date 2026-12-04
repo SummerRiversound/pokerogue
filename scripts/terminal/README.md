@@ -34,6 +34,7 @@ It plays from a bundle in `dist/terminal/`, which starts in about 2 seconds. The
 | Mouse click            | Move the cursor to the clicked option; click the highlighted option again to select it; click anywhere to continue a message |
 | M                      | Open the game menu (save, settings)                                                                                          |
 | R / F / G / E / N / V  | The game's own keys for shiny, form, gender, ability, nature and Tera (starter screen, Pokédex, run info)                    |
+| C                      | The game's stats key (C or Shift, held in the game): press once to show what it shows, again to hide it (a TM's compatible Pokémon on the reward screen, the filters on the starter screen) |
 | Space / Z / Enter      | Select, or continue a message                                                                                                |
 | Enter (starter screen) | Start the run with the chosen party, as in the game                                                                          |
 | Esc / X / Backspace    | Go back (on the starter screen, drop the last party member)                                                                  |

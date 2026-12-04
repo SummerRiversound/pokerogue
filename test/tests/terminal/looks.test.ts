@@ -118,6 +118,29 @@ describe("Terminal client - screen looks", () => {
       expect(secondRow?.match(/ 2\b/g)).toHaveLength(9);
       expect(secondRow?.split(/ 2\b/)[1]).toMatch(/^\s*▶/);
       expect(lines.some(line => line.includes("파이리 2") && !line.includes("이상"))).toBe(true);
+      // Only the cursor is marked ▶: the full name under the grid is not a second cursor
+      expect(lines.join("\n").match(/▶/g)).toHaveLength(1);
+    });
+
+    it(`${look} keeps every key in the help at 80 columns, dropping words before keys`, () => {
+      const keys: [string, string][] = [
+        ["↑↓←→", "이동"],
+        ["Space", "선택"],
+        ["Esc", "뒤로"],
+        ["Enter", "시작"],
+        ["/", "검색"],
+        ["T", "모양"],
+        ["Q", "끝내기"],
+      ];
+      const lines = stripAnsi(renderLook(look, { ...frame, footer: { kind: "keys", keys } }, labels, 80)).split("\n");
+      const help = lines.at(-1) ?? "";
+      expect(displayWidth(help)).toBeLessThanOrEqual(80);
+      expect(help).not.toContain("…");
+      for (const [key] of keys) {
+        expect(help).toContain(` ${key} `);
+      }
+      // The keys that say what they do on this screen keep their words
+      expect(help).toContain("선택");
     });
 
     it(`${look} draws the longest names whole in a nine-column grid 140 columns wide`, () => {
