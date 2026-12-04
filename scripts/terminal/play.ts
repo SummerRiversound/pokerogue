@@ -335,8 +335,12 @@ const screenKeys = (): [string, string][] =>
  */
 const waitsToContinue = (): boolean => {
   const messageHandler = ui.getCurrentMessageHandler();
+  // A tutorial page waits on `onActionInput` alone: going to its next page clears `awaitingActionInput` after the
+  // next page has set it (`AwaitableUiHandler#processTutorialInput`)
   return (
-    ui.getHandler() === messageHandler && !!messageHandler["awaitingActionInput"] && !!messageHandler["onActionInput"]
+    ui.getHandler() === messageHandler
+    && (!!messageHandler["awaitingActionInput"] || messageHandler.tutorialActive)
+    && !!messageHandler["onActionInput"]
   );
 };
 
