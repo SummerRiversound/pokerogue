@@ -184,6 +184,10 @@ const expBar = (exp: number) => {
 const nameText = (row: FieldRow) =>
   `${row.name}${row.gender ?? ""}${row.marks?.length ? ` ${row.marks.join(" ")}` : ""}`;
 
+/** ♂ in blue and ♀ in pink, as the game colours them; only the colour changes, so the name stays bold */
+const genderColours = (text: string) =>
+  text.replace(/[♂♀]/g, sign => `${ESC}${sign === "♂" ? "94" : "95"}m${sign}${ESC}39m`);
+
 /** A Pokémon's types joined as one word, `풀·독` */
 const typesText = (row: FieldRow) => (row.types ?? []).join("·");
 
@@ -207,7 +211,7 @@ const fieldLines = (row: FieldRow, labels: LookLabels, columns: { name: number; 
   const extras = extraText(row);
   const moves = movesText(row, labels);
   return [
-    `${side} ${bold(fitPlain(nameText(row), columns.name))} ${level}${types}  ${bar}${numbers ? ` ${fitStyled(numbers, 7)}` : ""}${status}${exp}`,
+    `${side} ${bold(genderColours(fitPlain(nameText(row), columns.name)))} ${level}${types}  ${bar}${numbers ? ` ${fitStyled(numbers, 7)}` : ""}${status}${exp}`,
     ...(extras ? [`     ${extras}`] : []),
     ...(moves ? [`     ${moves}`] : []),
   ];
@@ -677,7 +681,7 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
   for (const row of frame.field) {
     const { bar, numbers } = hpBar(row);
     const types = row.types?.length ? ` ${accent(typesText(row))}` : "";
-    const nameLine = `${bold(nameText(row))} ${dim(`Lv.${row.level}`)}${types}${row.status ? ` ${style("35", row.status)}` : ""}`;
+    const nameLine = `${bold(genderColours(nameText(row)))} ${dim(`Lv.${row.level}`)}${types}${row.status ? ` ${style("35", row.status)}` : ""}`;
     const hpLine = `${dim("HP")} ${bar}${numbers ? ` ${numbers}` : ""}${row.exp === undefined ? "" : `  ${expBar(row.exp)}`}`;
     const extras = [extraText(row), movesText(row, labels)].filter(Boolean);
     // Foes stand on the right, as on the game's field, their info box as wide as its widest line
