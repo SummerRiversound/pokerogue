@@ -32,6 +32,8 @@ It plays from a bundle in `dist/terminal/`, which starts in about 2 seconds. The
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | Arrows (W / A / S / D) | Move the cursor, exactly as the game's arrows do                                                                             |
 | Mouse click            | Move the cursor to the clicked option; click the highlighted option again to select it; click anywhere to continue a message |
+| M                      | Open the game menu (save, settings)                                                                                          |
+| R / F / G / E / N / V  | The game's own keys for shiny, form, gender, ability, nature and Tera (starter screen, Pokédex, run info)                    |
 | Space / Z / Enter      | Select, or continue a message                                                                                                |
 | Enter (starter screen) | Start the run with the chosen party, as in the game                                                                          |
 | Esc / X / Backspace    | Go back (on the starter screen, drop the last party member)                                                                  |
@@ -70,7 +72,8 @@ An input file has one step per line: a key (`enter`, `back`, `up`, `down`, `left
 
 - `browser-env.ts` recreates the browser the game expects in Node: jsdom for the page, files served from `locales/` and `assets/` for its downloads, and a file for its browser storage.
 - `play.ts` boots the game with the test suite's stand-ins for Phaser's renderer (`test/framework/game-wrapper.ts` and `test/mocks/`), then draws `UI#getScreenText` and turns keys into game buttons.
-- A screen can say how its options are laid out (`ScreenText.groups`): the starter grid nine to a row and its filter bar with the open list, the reward screen's shop, rewards and buttons, the command menu two by two, the party's leads, bench and Cancel in the order the arrows go through them, and a mystery encounter's options. The client draws each group as the same grid, so the cursor it draws is always the game's own; search walks to a match with the game's arrows.
+- Every screen is drawn in the game's own layout, so an arrow visibly moves the cursor where the game moves it. A screen says how its options sit (`ScreenText.groups`): grids and lists top to bottom, a group drawn beside the one before it (the starter screen's Random / party / Start column right of the grid), empty options as gaps that keep a cell level with the row its arrows lead to, and the rows a scrolling list shows. Screens laid out this way: starter select and its filter bar, the command menu (with Terastallize), moves, targets, party and summary, rewards and shop, mystery encounters, option lists, settings, challenges, save slots, egg gacha, egg list and hatch summary, the Pokédex and its pages, achievements, game stats, run history and run info. Other screens fall back to every visible text in reading order.
+- The cursor drawn is always the game's own: arrows go straight to the game. A mouse click and `/` search move it by pressing the game's arrows.
 - Screens that do not describe themselves yet fall back to every text they show, in reading order.
 - `loading.ts` draws the loading screen from the very first moment, before the game's files load.
 - `start.mjs` rebuilds the bundle when needed and runs it. The bundle (`vite build --ssr` with `vite.config.ts` here) takes every dependency in except jsdom, so Node never has to load the CommonJS ones itself.
