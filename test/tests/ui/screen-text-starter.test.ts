@@ -5,6 +5,7 @@ import { UiMode } from "#enums/ui-mode";
 import type { TitlePhase } from "#phases/title-phase";
 import { GameManager } from "#test/framework/game-manager";
 import type { StarterSpeciesId } from "#types/starter-species-id";
+import type { MessageUiHandler } from "#ui/message-ui-handler";
 import { StarterSummary } from "#ui/starter-summary";
 import Phaser from "phaser";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -101,6 +102,17 @@ describe("UI - starter screen text", () => {
 
     expect(game.scene.ui.getScreenText()?.options?.[0]).toBe("Add to Party");
     expect(details()).toEqual(panel);
+  });
+
+  it("keeps the starter screen's question with the yes/no asked over it", async () => {
+    await toStarterSelect();
+    // The test harness replaces `UI#showText` with a logger, so ask in the starter screen's own message box, where
+    // the game asks before it opens the yes/no over the screen
+    (game.scene.ui.getHandler() as MessageUiHandler).showText("Begin with these Pokémon?");
+    await game.scene.ui.setModeWithoutClear(UiMode.CONFIRM, { yesHandler: () => {}, noHandler: () => {} });
+
+    expect(game.scene.ui.getScreenText()?.message).toBe("Begin with these Pokémon?");
+    expect(game.scene.ui.getScreenText()?.options).toEqual(["Yes", "No"]);
   });
 
   it("adds the highlighted move's info box while managing moves", async () => {
