@@ -289,7 +289,13 @@ function optionRows(frame: Frame, width: number, mark: (text: string, isSelected
     } else if (group.columns > 1) {
       rows = gridRows(frame, group, first, width);
     } else {
-      rows = Array.from({ length: group.count }, (_, row) => listRow(first + row));
+      const { first: top, count } = group.shownRows ?? { first: 0, count: group.count };
+      const shown = Math.max(0, Math.min(count, group.count - top));
+      rows = [
+        ...(top > 0 ? [listRow("gap")] : []),
+        ...Array.from({ length: shown }, (_, row) => listRow(first + top + row)),
+        ...(top + shown < group.count ? [listRow("gap")] : []),
+      ];
     }
     return i > 0 ? ["", ...rows] : rows;
   });
