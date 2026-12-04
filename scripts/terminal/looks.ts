@@ -337,6 +337,59 @@ function cutCell(text: string, width: number): string {
 }
 
 /**
+ * The width a screen's grids spread over when it has several groups: what the widest grid needs for its longest
+ * option, so the grids line up with each other without spreading across a wide screen
+ */
+function gridSpread(frame: Frame, width: number): number {
+  const grids: { columns: number; texts: string[] }[] = [];
+  let start = 0;
+  for (const group of frame.groups ?? []) {
+    if (group.columns > 1) {
+      grids.push({ columns: group.columns, texts: frame.options.slice(start, start + group.count) });
+    }
+    start += group.count;
+  }
+  const longest = Math.max(...grids.flatMap(({ texts }) => texts.map(displayWidth)), 1);
+  return Math.min(width, Math.max(...grids.map(({ columns }) => columns * (longest + 4)), 0));
+}
+
+/**
+ * From about 120 columns, the options with the details to their right, as the game puts its info panels beside
+ * its menus; `undefined` when there is too little room, or the options are too wide or already sit side by side
+ * @param drawOptions - Draws the options in the given width
+ * @param lineUpWith - A divider above to put this one under, when the options fit left of it
+ * @returns The rows, and how wide the options are drawn
+ */
+function optionsBesideDetails(
+  frame: Frame,
+  width: number,
+  drawOptions: (width: number) => string[],
+  lineUpWith = 0,
+): { rows: string[]; optionsWidth: number } | undefined {
+  if (width < 110 || frame.details.length === 0 || frame.options.length === 0 || frame.groups?.some(g => g.beside)) {
+    return;
+  }
+  // As wide as the options need: grid cells come padded, list rows (drawn here unpadded) as long as their text
+  const needed = Math.max(
+    ...optionRows(frame, width, text => `   ${text}`)
+      .filter(line => stripAnsi(line).trim() !== "…")
+      .map(displayWidth),
+    1,
+  );
+  if (needed > width * 0.6 || width - needed - 3 < 40) {
+    return;
+  }
+  const optionsWidth = needed <= lineUpWith && width - lineUpWith - 3 >= 40 ? lineUpWith : needed;
+  const options = drawOptions(optionsWidth);
+  const details = detailLines(frame, width - optionsWidth - 3);
+  const rows = Array.from(
+    { length: Math.max(options.length, details.length) },
+    (_, i) => `${fitStyled(options[i] ?? "", optionsWidth)} ${border("│")} ${details[i] ?? ""}`,
+  );
+  return { rows, optionsWidth };
+}
+
+/**
  * A group of two or more columns as rows of equal cells, the highlighted cell marked ▶; when that cell's text
  * had to be cut, it follows in full on a line of its own.
  */
@@ -349,11 +402,16 @@ function gridRows(
   fullTexts?: string[],
 ): string[] {
   // The screen's only grid (the command menu, the moves) takes only the room its longest option needs, so short
-  // options stay close together on a wide screen; grids among other groups fill the width, as the game spreads its
-  // rows (the shop over the rewards), so each keeps its place relative to the others
+  // options stay close together on a wide screen; grids among other groups spread over one width, as the game
+  // spreads its rows (the shop over the rewards), so each keeps its place relative to the others
   const longest = Math.max(...frame.options.slice(start, start + group.count).map(displayWidth), 1);
   const share = Math.floor(width / group.columns);
-  const cellWidth = frame.groups?.length === 1 ? Math.min(share, longest + 4) : share;
+  const cellWidth =
+    frame.groups?.length === 1
+      ? Math.min(share, longest + 4)
+      : group.columns > 1
+        ? Math.floor(gridSpread(frame, width) / group.columns)
+        : Math.min(share, longest + 4);
   const allRows = Math.ceil(group.count / group.columns);
   const { first, count } = group.shownRows ?? { first: 0, count: allRows };
   const lines: string[] = first > 0 ? [dim("  …")] : [];
@@ -452,9 +510,11 @@ function sideBySide(frame: Frame, band: { group: OptionGroup; start: number }[],
     ...gridRows(frame, group, start, widths[i], fullTexts),
   ]);
   const height = Math.max(...blocks.map(block => block.length));
+  // The first group takes only the room it was drawn in, so the ones beside it stay close on a wide screen
+  const used = [Math.min(widths[0], Math.max(...blocks[0].map(displayWidth), 1)), ...widths.slice(1)];
   return [
     ...Array.from({ length: height }, (_, row) =>
-      blocks.map((block, i) => fitStyled(block[row] ?? "", widths[i])).join(" ".repeat(gap)),
+      blocks.map((block, i) => fitStyled(block[row] ?? "", used[i])).join(" ".repeat(gap)),
     ),
     ...fullTexts,
   ];
@@ -483,7 +543,7 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
   const columns = fieldColumns(frame.field);
   const dimmed = behind(frame);
   /** A section's title and rows; `split` marks a section of two columns, at that many columns in, with a title of its own */
-  const sections: [string | undefined, string[], { at: number; title: string }?][] = [];
+  const sections: [string | undefined, string[], ({ at: number; title: string } | undefined)?][] = [];
   const fieldRows = [
     ...frame.field.flatMap(row => fieldLines(row, labels, columns)),
     ...sideItemLines(frame, labels),
@@ -507,17 +567,24 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
       sections.push([labels.log, logLines(frame.log, 4, inner - 2).map(dimmed)]);
     }
   }
-  const options = optionRows(frame, inner - 2, (text, isSelected) =>
-    isSelected ? selected(fitPlain(` ▶ ${text}`, inner - 2)) : `   ${text}`,
-  ).map(dimmed);
-  // The details sit under the options, past a dotted rule, as the game's info panels sit beside its menus
+  const drawOptions = (room: number) =>
+    optionRows(frame, room, (text, isSelected) => (isSelected ? selected(fitPlain(` ▶ ${text}`, room)) : `   ${text}`));
+  // Beside the details, the options line up under the battle's width when the log sits beside it, so one divider
+  // runs down both sections
+  const logSplit = sections.find(section => section[2])?.[2];
+  const beside = optionsBesideDetails(frame, inner - 2, drawOptions, logSplit ? logSplit.at - 2 : 0);
+  const besideRows = beside?.rows.map(dimmed);
+  const options = besideRows ?? drawOptions(inner - 2).map(dimmed);
+  // Narrower, the details sit under the options, past a dotted rule
   const details =
-    frame.details.length > 0
+    frame.details.length > 0 && !besideRows
       ? [...(options.length > 0 ? [border("┄".repeat(inner - 2))] : []), ...detailLines(frame, inner - 2).map(dimmed)]
       : [];
   const below = [...(options.length > 0 ? ["", ...options] : []), ...details];
   // The message box is titled with the name plate, where the game puts its name box
   const messageTitle = frame.nameplate ? plate(frame.nameplate) : labels.message;
+  // The divider between options and details meets the borders when the options open their box
+  const split = beside && { at: beside.optionsWidth + 2, title: "" };
   if (frame.waiting) {
     sections.push([messageTitle, [...continueLines(frame, labels, inner - 2), ...below]]);
   } else if (frame.prompt !== undefined && (frame.nameplate || options.length + details.length === 0)) {
@@ -530,6 +597,7 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
     sections.push([
       fitsTitle ? (frame.prompt ?? labels.actions) : labels.actions,
       [...(fitsTitle ? [] : promptLines(frame.prompt ?? "", inner - 2)), ...options, ...details],
+      split && fitsTitle ? split : undefined,
     ]);
   }
 
@@ -586,14 +654,15 @@ function minimal(frame: Frame, labels: LookLabels, width: number): string {
   } else if (frame.prompt) {
     lines.push(...promptLines(frame.prompt, width - 2).map(line => `  ${line}`));
   }
+  const drawOptions = (room: number) =>
+    optionRows(frame, room, (text, isSelected) => (isSelected ? bold(accent(`❯ ${text}`)) : dim(`  ${text}`)));
+  const besideRows = optionsBesideDetails(frame, width - 4, drawOptions)?.rows;
   lines.push(
     // Indented as the message is, grids included, so the choices line up under the question
-    ...optionRows(frame, width - 4, (text, isSelected) =>
-      isSelected ? bold(accent(`❯ ${text}`)) : dim(`  ${text}`),
-    ).map(line => dimmed(line && `  ${line}`)),
-    // The details under a bar of their own, apart from the options
-    ...(frame.details.length > 0 ? [""] : []),
-    ...detailLines(frame, width - 6).map(line => dimmed(`  ${border("│")} ${line}`)),
+    ...(besideRows ?? drawOptions(width - 4)).map(line => dimmed(line && `  ${line}`)),
+    // Narrower, the details sit under a bar of their own, apart from the options
+    ...(frame.details.length > 0 && !besideRows ? [""] : []),
+    ...(besideRows ? [] : detailLines(frame, width - 6)).map(line => dimmed(`  ${border("│")} ${line}`)),
     "",
     footerLine(frame.footer, width),
   );
@@ -657,14 +726,18 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
       lines.push(...box(messages));
     }
     if (frame.options.length > 0) {
-      // The details under a divider in the same box, as the game's info panel sits by its menu
+      // The details beside the options from 120 columns, as the game's info panel sits by its menu; narrower,
+      // under a divider in the same box
       const details = detailLines(frame, inner - 2);
+      const besideRows = optionsBesideDetails(frame, inner - 2, room => optionRows(frame, room, mark))?.rows;
       lines.push(
         ...box(
-          [
-            ...optionRows(frame, inner - 2, mark),
-            ...(details.length > 0 ? [border("─".repeat(inner - 2)), ...details] : []),
-          ].map(dimmed),
+          (
+            besideRows ?? [
+              ...optionRows(frame, inner - 2, mark),
+              ...(details.length > 0 ? [border("─".repeat(inner - 2)), ...details] : []),
+            ]
+          ).map(dimmed),
         ),
       );
     } else if (frame.details.length > 0) {
