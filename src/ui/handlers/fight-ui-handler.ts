@@ -369,11 +369,14 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
             const text = this.getEffectivenessText(pokemon, opponent, highlighted);
             return text === undefined ? [] : [`${opponent.getNameToRender()} ${text}`];
           });
+    // What the game says when a move that cannot be used is chosen, said first while it is highlighted
+    const [selectable, denied] = pokemon.isMoveSelectable(highlighted.moveId);
     return {
       options,
       cursor: this.getCursor(),
       groups: [{ count: 4, columns: 2 }],
       details: [
+        ...(selectable || !denied ? [] : [stripScreenTextFormatting(denied)]),
         describeMoveInfo(move, pokemon.getMoveType(move)),
         ...(effectiveness.length > 0 ? [effectiveness.join(" · ")] : []),
         stripScreenTextFormatting(move.effect),
