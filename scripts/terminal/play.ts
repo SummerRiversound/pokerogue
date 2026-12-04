@@ -31,6 +31,7 @@ import { UiMode } from "#enums/ui-mode";
 import { initializeGame } from "#init/init";
 import { SUPPORTED_LANGUAGE_ENTRIES } from "#system/supported-languages";
 import { GameWrapper } from "#test/framework/game-wrapper";
+import { MockClock } from "#test/mocks/mock-clock";
 import { MockImage } from "#test/mocks/mocks-container/mock-image";
 import { UI } from "#ui/ui";
 import fs from "node:fs";
@@ -40,6 +41,7 @@ import Phaser from "phaser";
 import BBCodeText from "phaser4-rex-plugins/plugins/bbcodetext";
 import { arrowsByPosition, arrowToward, findOption, groupAround } from "./find-option";
 import { type Frame, LOOKS, type LookName, type OptionHit, renderLook, renderLookWithHits, stripAnsi } from "./looks";
+import { createTimedTweens } from "./timed-tweens";
 
 // Taken before the stand-in text objects replace them with loggers
 const realShowText = UI.prototype.showText;
@@ -333,8 +335,23 @@ for (const [name, fn] of [
   Object.defineProperty(UI.prototype, name, { get: () => fn, set: () => {}, configurable: true });
 }
 
+// The test harness runs every timer after 1 ms and ends every tween at once. The client plays at the game's own pace:
+// timers wait their real delay on the wall clock, and tweens take their delay and duration
+const clockUpdate = Phaser.Time.Clock.prototype.update;
+const lastTick = new WeakMap<Phaser.Time.Clock, number>();
+MockClock.prototype.addEvent = Phaser.Time.Clock.prototype.addEvent;
+MockClock.prototype.update = function (this: MockClock) {
+  const now = performance.now();
+  clockUpdate.call(this, now, now - (lastTick.get(this) ?? now));
+  lastTick.set(this, now);
+};
+const tweens = createTimedTweens(() => performance.now());
+setInterval(() => tweens.update(), 10);
+
 const wrapper = new GameWrapper(new Phaser.Game({ type: Phaser.HEADLESS }), false);
 const scene = new BattleScene();
+// Set before the harness puts its own stand-in there, so the game's speed setting wraps this one
+Object.defineProperty(scene, "tweens", { get: () => tweens, set: () => {}, configurable: true });
 // Builds the scene and starts the game at its first phase (login, skipped by VITE_BYPASS_LOGIN, then the title)
 startLoading(labels.loadingScreen);
 await wrapper.setScene(scene);
@@ -561,7 +578,8 @@ const draw = () => {
     log.length = 0;
   }
   lastMode = ui.mode;
-  // Output written to a file keeps every frame, without colour, so the run can be read back afterwards
+  // Output written to a file keeps every frame, without colour, so the run can be read back afterwards;
+  // each frame's separator carries the seconds since the client started, to show the game's pacing
   let frame: string;
   if (process.stdout.isTTY) {
     const drawn = renderLookWithHits(look, buildFrame(), labels, screenWidth());
@@ -573,7 +591,11 @@ const draw = () => {
   }
   if (frame !== last) {
     last = frame;
-    process.stdout.write(process.stdout.isTTY ? `\u001b[2J\u001b[H${frame}\n` : `\n----------\n${frame}\n`);
+    process.stdout.write(
+      process.stdout.isTTY
+        ? `\u001b[2J\u001b[H${frame}\n`
+        : `\n---------- ${(performance.now() / 1000).toFixed(2)}s\n${frame}\n`,
+    );
   }
 };
 
