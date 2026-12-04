@@ -114,12 +114,12 @@ describe("Terminal client - screen looks", () => {
       const firstRow = lines.find(line => line.includes("이상"));
       expect(firstRow?.match(/ 1\b/g)).toHaveLength(9);
       // The highlighted cell is the second one of the second row, and its full text is shown too
-      const secondRow = lines.find(line => line.includes("▶"));
+      const secondRow = lines.find(line => /[▶❯]/.test(line));
       expect(secondRow?.match(/ 2\b/g)).toHaveLength(9);
-      expect(secondRow?.split(/ 2\b/)[1]).toMatch(/^\s*▶/);
+      expect(secondRow?.split(/ 2\b/)[1]).toMatch(/^\s*[▶❯]/);
       expect(lines.some(line => line.includes("파이리 2") && !line.includes("이상"))).toBe(true);
       // Only the cursor is marked ▶: the full name under the grid is not a second cursor
-      expect(lines.join("\n").match(/▶/g)).toHaveLength(1);
+      expect(lines.join("\n").match(/[▶❯]/g)).toHaveLength(1);
     });
 
     it(`${look} keeps every key in the help at 80 columns, dropping words before keys`, () => {
@@ -172,7 +172,7 @@ describe("Terminal client - screen looks", () => {
         expect(lines.find(line => line.includes("이상해씨 1"))).toMatch(/파이리 1\s+랜덤/);
         // The gap leaves the second row's side empty; Start sits beside nothing, under the grid's rows
         expect(lines.find(line => line.includes("꼬부기 1"))).toMatch(/캐터피 1\s*[│║]?\s*$/);
-        expect(lines.find(line => line.includes("시작"))).toMatch(/▶시작/);
+        expect(lines.find(line => line.includes("시작"))).toMatch(/[▶❯]시작/);
         expect(lines.findIndex(line => line.includes("시작"))).toBe(
           lines.findIndex(line => line.includes("꼬부기 1")) + 1,
         );
@@ -404,4 +404,137 @@ describe("Terminal client - screen looks", () => {
       }
     });
   }
+
+  /** The character drawn at a column of a line, counting wide characters as two columns */
+  const charAt = (line: string, column: number): string | undefined => {
+    let at = 0;
+    for (const char of line) {
+      if (at === column) {
+        return char;
+      }
+      at += displayWidth(char);
+    }
+    return;
+  };
+  /** The columns of a boxed line's dividers: every vertical rule but the box's own edges */
+  const dividers = (line: string): number[] => {
+    const found: number[] = [];
+    let at = 0;
+    for (const char of line) {
+      if (char === "│" && at > 0 && at < displayWidth(line) - 1) {
+        found.push(at);
+      }
+      at += displayWidth(char);
+    }
+    return found;
+  };
+  /** Assert every divider inside a box meets a junction or another divider above and below it */
+  const expectJoinedDividers = (drawn: string) => {
+    const lines = stripAnsi(drawn).split("\n");
+    lines.forEach((line, i) => {
+      for (const column of dividers(line)) {
+        expect(charAt(lines[i - 1] ?? "", column), `above line ${i}: ${line}`).toMatch(/[│┬┼╤]/);
+        expect(charAt(lines[i + 1] ?? "", column), `below line ${i}: ${line}`).toMatch(/[│┴┼╧]/);
+      }
+    });
+  };
+  const describedReward: Frame = { ...rewards, nameplate: "No.059 저주", prompt: "포켓몬에게 저주를 가르침." };
+  const dexPage: Frame = {
+    ...frame,
+    field: [],
+    log: [],
+    prompt: "종족값을 표시합니다.",
+    options: ["종족값", "특성", "자력기", "알 기술"],
+    cursor: 0,
+    details: ["No. 0002 이상해풀", "풀 / 독"],
+  };
+
+  for (const look of ["panels", "classic"] as const) {
+    it(`${look} joins every divider between the options and their details to the box's edges`, () => {
+      for (const width of [120, 160]) {
+        for (const shown of [rewards, describedReward, dexPage, frame]) {
+          expectJoinedDividers(renderLook(look, shown, labels, width));
+        }
+      }
+    });
+  }
+
+  for (const look of LOOKS) {
+    it(`${look} shows the whole question when the details sit beside the options`, () => {
+      for (const width of [120, 160]) {
+        const text = stripAnsi(renderLook(look, dexPage, labels, width));
+        expect(text).toContain("종족값을 표시합니다.");
+        expect(text.split("\n").some(line => line.includes("특성") && line.includes("풀 / 독"))).toBe(true);
+      }
+    });
+
+    it(`${look} keeps two letters of each name in a nine-column grid at 80 columns, and the grid in place as the party fills`, () => {
+      const names = [
+        "이상해씨 3",
+        "파이리 3",
+        "꼬부기 3",
+        "치코리타 3",
+        "브케인 3",
+        "리아코 3",
+        "나무지기 3",
+        "아차모 4",
+        "물짱이 3",
+      ];
+      const { prompt: _, ...noPrompt } = frame;
+      const starters = (party: string[]): Frame => ({
+        ...noPrompt,
+        field: [],
+        log: [],
+        details: [],
+        options: [...names, "랜덤", ...party, "시작"],
+        groups: [
+          { count: names.length, columns: 9 },
+          { count: party.length + 2, columns: 1, beside: true },
+        ],
+        cursor: 1,
+      });
+      const empty = stripAnsi(renderLook(look, starters([]), labels, 80)).split("\n");
+      const full = stripAnsi(renderLook(look, starters(["✓ 이상해씨 3", "✓ 나무지기 3"]), labels, 80)).split("\n");
+      const row = (lines: string[]) => lines.find(line => line.includes("랜덤")) ?? "";
+      for (const start of ["이상", "파이", "꼬부", "치코", "나무"]) {
+        expect(row(empty)).toContain(start);
+      }
+      expect(full.join("\n")).toContain("✓ 이상해씨 3");
+      expect(row(full).slice(0, row(full).indexOf("랜덤"))).toBe(row(empty).slice(0, row(empty).indexOf("랜덤")));
+    });
+  }
+
+  it("minimal marks the highlighted cell of a grid as it marks a list's, with ❯", () => {
+    const text = stripAnsi(renderLook("minimal", { ...frame, groups: [{ count: 4, columns: 2 }] }, labels, 80));
+    expect(text).toContain("❯싸운다");
+    expect(text).not.toContain("▶");
+  });
+
+  it("classic keeps the message box one width whatever menu sits beside it, each box as tall as its rows", () => {
+    const commands = { ...frame, details: [], groups: [{ count: 4, columns: 2 }] };
+    const { groups: _, ...list } = frame;
+    const balls = { ...list, details: [], options: ["몬스터볼 ×5", "슈퍼볼 ×0", "하이퍼볼 ×0", "취소"] };
+    const messageBox = (shown: Frame) =>
+      stripAnsi(renderLook("classic", shown, labels, 120))
+        .split("\n")
+        .find(line => line.includes("╗╔"))
+        ?.indexOf("╗");
+    expect(messageBox(commands)).toBe(messageBox(balls));
+    // The command menu's two rows, with no empty row under them
+    const lines = stripAnsi(
+      renderLook("classic", { ...commands, log: ["가랏! 이상해씨!", "앗! 야생 구구가 튀어나왔다!"] }, labels, 120),
+    ).split("\n");
+    const top = lines.findIndex(line => line.includes("╗╔"));
+    // The menu's box closes under its two rows, while the message box goes on to its third
+    expect(lines[top + 3]).toMatch(/║╚═+╝$/);
+  });
+
+  it("classic draws no empty message box beside a menu when there is no message", () => {
+    const { prompt: _, groups: __, ...menuOnly } = frame;
+    const menu = { ...menuOnly, field: [], log: [], details: [] };
+    const text = stripAnsi(renderLook("classic", menu, labels, 120));
+    expect(text).toContain("포켓몬");
+    expect(text).not.toMatch(/╗╔/);
+    expect(text.match(/╔/g)).toHaveLength(1);
+  });
 });

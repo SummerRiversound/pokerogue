@@ -50,7 +50,7 @@ const drawnMarks = (screen: ScreenText | undefined) =>
  * otherwise the cell itself (icon grids have cells too narrow for a space)
  */
 function drawnCell(screen: ScreenText | undefined): string | undefined {
-  const cells = drawn(screen).map(text => text.match(/ › (.+?)\s*[│║]?\s*$/m)?.[1] ?? text.match(/▶(\S+)/)?.[1]);
+  const cells = drawn(screen).map(text => text.match(/ › (.+?)\s*[│║]?\s*$/m)?.[1] ?? text.match(/[▶❯](\S+)/)?.[1]);
   expect(new Set(cells).size).toBe(1);
   return cells[0];
 }
