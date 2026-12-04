@@ -1,6 +1,7 @@
 import { settings } from "#app/global-settings-manager";
 import { allMoves } from "#data/data-lists";
 import { AbilityId } from "#enums/ability-id";
+import { BattlerTagType } from "#enums/battler-tag-type";
 import { Button } from "#enums/buttons";
 import { MoveId } from "#enums/move-id";
 import { SpeciesId } from "#enums/species-id";
@@ -260,6 +261,23 @@ describe("UI - battle screen text", () => {
         // A description longer than a line is wrapped, never cut
         expect(drawn.replace(/[\s│║]+/g, ""), look).toContain(allMoves[MoveId.GROWL].effect.replace(/\s+/g, ""));
       }
+    });
+
+    it("says first, before it is chosen, why the highlighted move cannot be used", async () => {
+      game.override.battleStyle("single");
+      await game.classicMode.startBattle(SpeciesId.PIKACHU);
+      game.field.getPlayerPokemon().addTag(BattlerTagType.TAUNT, 4);
+      game.scene.ui.processInput(Button.ACTION);
+      onTestFinished(() => {
+        game.scene.ui.processInput(Button.CANCEL);
+      });
+
+      // Tackle can still be used; Growl, a status move, cannot after the taunt
+      expect(game.scene.ui.getScreenText()?.details?.[0]).toBe("Normal · Physical · Power 40 · Accuracy 100");
+      game.scene.ui.processInput(Button.RIGHT);
+      const growl = game.scene.ui.getScreenText();
+      expect(growl?.details?.[0]).toBe("Pikachu can’t use Growl after the taunt!");
+      expect(growl?.details?.[1]).toBe("Normal · Status · Power --- · Accuracy 100");
     });
 
     it("keeps the two-by-two box when opened from the Terastallize button", async () => {
