@@ -68,3 +68,20 @@ export function arrowToward(
   }
   return "down";
 }
+
+/**
+ * The arrows that head from one place on screen toward another, for a target in another group, where only the
+ * drawing says how the groups sit: first along the axis that is further away, then along the other one if it is
+ * off too. A row counts as four columns, since cells are wider than they are tall.
+ * @returns The arrows to try in order; none when both places are the same
+ */
+export function arrowsByPosition(
+  from: { row: number; col: number },
+  to: { row: number; col: number },
+): ("up" | "down" | "left" | "right")[] {
+  const down = to.row - from.row;
+  const right = (to.col - from.col) / 4;
+  const vertical = down === 0 ? [] : [down > 0 ? ("down" as const) : ("up" as const)];
+  const horizontal = right === 0 ? [] : [right > 0 ? ("right" as const) : ("left" as const)];
+  return Math.abs(right) > Math.abs(down) ? [...horizontal, ...vertical] : [...vertical, ...horizontal];
+}

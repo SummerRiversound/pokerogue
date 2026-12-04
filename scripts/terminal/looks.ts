@@ -69,6 +69,8 @@ export const LOOKS = ["panels", "minimal", "classic"] as const;
 export type LookName = (typeof LOOKS)[number];
 
 const ESC = "\u001b[";
+/** Where an option's drawing starts and ends: escape codes the looks strip again, so they take no columns */
+const hit = (index: number, text: string) => `${ESC}${index};1Y${text}${ESC}0;2Y`;
 const style = (codes: string, text: string) => `${ESC}${codes}m${text}${ESC}0m`;
 const COLOUR_CODE = new RegExp(`${"\u001b"}\\[[0-9;?]*[A-Za-z]`, "g");
 
@@ -240,13 +242,16 @@ function gridRows(frame: Frame, group: OptionGroup, start: number, width: number
       const index = start + row * group.columns + col;
       const text = frame.options[index];
       const shown = fitPlain(cutCell(text, cellWidth - 1), cellWidth - 1);
-      if (frame.waiting) {
-        cells.push(dim(` ${shown}`));
+      if (!text) {
+        // A gap: blank, and nothing to click
+        cells.push(` ${shown}`);
+      } else if (frame.waiting) {
+        cells.push(hit(index, dim(` ${shown}`)));
       } else if (index === frame.cursor) {
-        cells.push(selected(`▶${shown}`));
+        cells.push(hit(index, selected(`▶${shown}`)));
         cutText = cutCell(text, cellWidth - 1) === text ? undefined : text;
       } else {
-        cells.push(` ${shown}`);
+        cells.push(hit(index, ` ${shown}`));
       }
     }
     lines.push(cells.join(""));
@@ -264,7 +269,10 @@ function optionRows(frame: Frame, width: number, mark: (text: string, isSelected
     if (entry === "gap") {
       return dim(fitPlain("  …", width));
     }
-    return frame.waiting ? dim(`   ${frame.options[entry]}`) : mark(frame.options[entry], entry === frame.cursor);
+    return hit(
+      entry,
+      frame.waiting ? dim(`   ${frame.options[entry]}`) : mark(frame.options[entry], entry === frame.cursor),
+    );
   };
   if (!frame.groups) {
     return visibleOptions(frame).map(listRow);
@@ -438,7 +446,54 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
   return lines.map(line => fitStyled(line, width).trimEnd()).join("\n");
 }
 
+/** Where an option was drawn: its line and the columns it takes, `from` included and `to` not */
+export interface OptionHit {
+  index: number;
+  row: number;
+  from: number;
+  to: number;
+}
+
 /** Draw a screen in the given look, at most `width` columns wide (at least 40, below which nothing fits) */
 export function renderLook(look: LookName, frame: Frame, labels: LookLabels, width: number): string {
-  return { panels, minimal, classic }[look](frame, labels, Math.max(40, width));
+  return renderLookWithHits(look, frame, labels, width).text;
 }
+
+/** Draw a screen like {@linkcode renderLook}, and say where each option was drawn so a click can find it */
+export function renderLookWithHits(
+  look: LookName,
+  frame: Frame,
+  labels: LookLabels,
+  width: number,
+): { text: string; hits: OptionHit[] } {
+  const drawn = { panels, minimal, classic }[look](frame, labels, Math.max(40, width));
+  const hits: OptionHit[] = [];
+  const text = drawn
+    .split("\n")
+    .map((line, row) => {
+      let out = "";
+      let column = 0;
+      let open: { index: number; from: number } | undefined;
+      for (const part of line.match(TOKEN) ?? []) {
+        const [, index, edge] = HIT_CODE.exec(part) ?? [];
+        if (edge === "1") {
+          open = { index: Number(index), from: column };
+        } else if (edge === "2") {
+          if (open) {
+            hits.push({ ...open, row, to: column });
+          }
+          open = undefined;
+        } else {
+          column += part.startsWith("\u001b") ? 0 : displayWidth(part);
+          out += part;
+        }
+      }
+      return out;
+    })
+    .join("\n");
+  return { text, hits };
+}
+
+/** One escape code or one character */
+const TOKEN = new RegExp(`${"\u001b"}\\[[0-9;?]*[A-Za-z]|.`, "gsu");
+const HIT_CODE = new RegExp(`^${"\u001b"}\\[(\\d+);([12])Y$`);

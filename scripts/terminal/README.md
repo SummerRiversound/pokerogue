@@ -28,15 +28,16 @@ npm run term
 
 It plays from a bundle in `dist/terminal/`, which starts in about 2 seconds. The bundle is rebuilt (about 5 seconds) whenever it is missing or older than the code it is built from. `npm run term:dev` runs the TypeScript sources directly instead, with no bundle, and takes about 10 seconds to start.
 
-| Key                    | Does                                                                                   |
-| ---------------------- | -------------------------------------------------------------------------------------- |
-| Arrows (W / A / S / D) | Move the cursor, exactly as the game's arrows do                                       |
-| Space / Z / Enter      | Select, or continue a message                                                          |
-| Enter (starter screen) | Start the run with the chosen party, as in the game                                    |
-| Esc / X / Backspace    | Go back (on the starter screen, drop the last party member)                            |
-| `/`                    | Search the cursor's group (the starter grid, say); type part of a name and press Enter |
-| T                      | Switch to the next look                                                                |
-| Q / Ctrl+C             | Quit                                                                                   |
+| Key                    | Does                                                                                                                         |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Arrows (W / A / S / D) | Move the cursor, exactly as the game's arrows do                                                                             |
+| Mouse click            | Move the cursor to the clicked option; click the highlighted option again to select it; click anywhere to continue a message |
+| Space / Z / Enter      | Select, or continue a message                                                                                                |
+| Enter (starter screen) | Start the run with the chosen party, as in the game                                                                          |
+| Esc / X / Backspace    | Go back (on the starter screen, drop the last party member)                                                                  |
+| `/`                    | Search the cursor's group (the starter grid, say); type part of a name and press Enter                                       |
+| T                      | Switch to the next look                                                                                                      |
+| Q / Ctrl+C             | Quit                                                                                                                         |
 
 The letter keys also work with a Korean input method on.
 
@@ -63,7 +64,7 @@ All three share the same emphasis: HP bars turn green, yellow and red at the gam
 
 Errors are written to `~/.pokerogue-term/errors.log`. Output that is not a terminal (written to a file) is plain text without colour.
 
-An input file has one step per line: a key (`enter`, `back`, `up`, `down`, `left`, `right`, or text to type), `wait <text>` to wait until the screen shows the text, or `<key> until <text>` to keep pressing the key until it does.
+An input file has one step per line: a key (`enter`, `back`, `up`, `down`, `left`, `right`, or text to type), `wait <text>` to wait until the screen shows the text, `<key> until <text>` to keep pressing the key until it does, or `click <text>` to click the first option whose text contains it.
 
 ## How it works
 
