@@ -25,13 +25,7 @@ export class MockText implements MockGameObject {
   public y: number;
   public visible = true;
 
-  constructor(
-    textureManager: MockTextureManager,
-    x?: number,
-    y?: number,
-    content?: string | string[],
-    _styleOptions?,
-  ) {
+  constructor(textureManager: MockTextureManager, x?: number, y?: number, content?: string | string[], _styleOptions?) {
     this.x = x ?? 0;
     this.y = y ?? 0;
     this.scene = textureManager["scene"];
@@ -292,6 +286,11 @@ export class MockText implements MockGameObject {
 
   setMask(): this {
     /// Sets the mask that this Game Object will use to render with.
+    return this;
+  }
+
+  appendText(text: string, addCr = true): this {
+    this.text = this.text && addCr ? `${this.text}\n${text}` : this.text + text;
     return this;
   }
 

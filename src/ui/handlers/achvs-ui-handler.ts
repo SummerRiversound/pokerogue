@@ -11,6 +11,7 @@ import type { AchvUnlocks, VoucherUnlocks } from "#types/save-data";
 import { MessageUiHandler } from "#ui/message-ui-handler";
 import { ScrollBar } from "#ui/scroll-bar";
 import { addTextObject } from "#ui/text";
+import type { ScreenText } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import i18next from "i18next";
 import Phaser from "phaser";
@@ -503,6 +504,32 @@ export class AchvsUiHandler extends MessageUiHandler {
       this.vouchersTotal,
       false,
     );
+  }
+
+  /**
+   * The icon grid as the game lays it out, `COLS` a row with `ROWS` rows shown, each icon named by the title the game
+   * shows when it is highlighted; the arrows wrap around the rows and columns, which a grid cannot show.
+   */
+  override getScreenText(): ScreenText {
+    const unlocks = globalScene.gameData.achvUnlocks;
+    const options =
+      this.currentPage === Page.ACHIEVEMENTS
+        ? Object.values(achvs).map(achv => (Object.hasOwn(unlocks, achv.id) ? achv.name : "???"))
+        : Object.values(vouchers).map(voucher => getVoucherTypeName(voucher.voucherType));
+    return {
+      ...super.getScreenText(),
+      options,
+      cursor: this.scrollCursor * this.COLS + this.cursor,
+      groups: [
+        { count: options.length, columns: this.COLS, shownRows: { first: this.scrollCursor, count: this.ROWS } },
+      ],
+      details: [
+        `${this.headerText.text} (${this.headerActionText.text})`,
+        [this.titleText.text, this.scoreContainer.visible ? this.scoreText.text : "", this.unlockText.text]
+          .filter(text => text)
+          .join(" · "),
+      ],
+    };
   }
 
   clear() {

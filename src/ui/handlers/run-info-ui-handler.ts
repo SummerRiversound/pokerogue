@@ -22,7 +22,7 @@ import type { PokemonData } from "#system/pokemon-data";
 import { SettingKeyboard } from "#system/settings-keyboard";
 import type { SessionSaveData } from "#types/save-data";
 import { addBBCodeTextObject, addTextObject, getTextColor, RAINBOW_TINT } from "#ui/text";
-import { UiHandler } from "#ui/ui-handler";
+import { type ScreenText, stripScreenTextFormatting, UiHandler } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { formatFancyLargeNumber, formatLargeNumber, formatMoney, getBiomeName, getPlayTimeString } from "#utils/common";
 import { toCamelCase } from "#utils/strings";
@@ -39,6 +39,42 @@ enum RunInfoUiMode {
   MAIN,
   HALL_OF_FAME,
   ENDING_ART,
+}
+
+/**
+ * @param obj - A game object, typed loosely so it also reads the lighter stand-ins used in tests
+ * @param labels - Words for objects drawn as pictures (an icon, a sprite), read before their own text
+ * @returns Every shown text under `obj`, top to bottom then left to right
+ */
+function readTexts(obj: any, labels: WeakMap<object, string>): string[] {
+  const found: { text: string; x: number; y: number }[] = [];
+  const visit = (o: any, parentX: number, parentY: number): void => {
+    if (!o || o.visible === false || o.alpha === 0) {
+      return;
+    }
+    const x = parentX + (o.x ?? 0);
+    const y = parentY + (o.y ?? 0);
+    const label = labels.get(o);
+    if (label === undefined && typeof o.text !== "string") {
+      for (const child of o.list ?? []) {
+        visit(child, x, y);
+      }
+      return;
+    }
+    // A picture's label and its own text (a level, a stack count) read as one
+    const own =
+      typeof o.text === "string"
+        ? stripScreenTextFormatting(o.text)
+        : (o.list ?? []).flatMap((child: any) => readTexts(child, labels)).join(" ");
+    const text = [label, own].filter(part => part).join(" ");
+    if (text) {
+      found.push({ text, x, y });
+    }
+  };
+  visit(obj, 0, 0);
+  // Texts within a few pixels of each other vertically share a row
+  found.sort((a, b) => Math.round(a.y / 4) - Math.round(b.y / 4) || a.x - b.x);
+  return found.map(({ text }) => text);
 }
 
 export enum RunDisplayMode {
@@ -69,6 +105,8 @@ export class RunInfoUiHandler extends UiHandler {
 
   private partyVisibility: boolean;
   private modifiersModule: any;
+  /** What the icons and sprites on this page show, in words, for {@linkcode getScreenText} */
+  private pictureLabels = new WeakMap<object, string>();
 
   override async setup() {
     this.runContainer = globalScene.add.container(1, -globalScene.scaledCanvas.height + 1);
@@ -422,6 +460,7 @@ export class RunInfoUiHandler extends UiHandler {
     enemyLevel.setShadow(0, 0, undefined);
     enemyLevel.setStroke("#424242", 14);
     enemyLevel.setOrigin(1, 0);
+    this.pictureLabels.set(enemyLevel, enemy.name);
     enemyIconContainer.add(enemyIcon);
     enemyIconContainer.add(enemyLevel);
     enemyContainer.add(enemyIconContainer);
@@ -452,6 +491,7 @@ export class RunInfoUiHandler extends UiHandler {
       enemyLevel.setShadow(0, 0, undefined);
       enemyLevel.setStroke("#424242", 14);
       enemyLevel.setOrigin(1, 0);
+      this.pictureLabels.set(enemyLevel, enemy.name);
       enemyIconContainer.add(enemyIcon);
       enemyIconContainer.add(enemyLevel);
       enemyIconContainer.setPosition(e * 35, 0);
@@ -538,6 +578,7 @@ export class RunInfoUiHandler extends UiHandler {
       enemyLevel.setShadow(0, 0, undefined);
       enemyLevel.setStroke("#424242", 14);
       enemyLevel.setOrigin(0, 0);
+      this.pictureLabels.set(enemyLevel, enemy.name);
 
       enemyIconContainer.add(enemyIcon);
       enemyIconContainer.add(enemyLevel);
@@ -658,7 +699,8 @@ export class RunInfoUiHandler extends UiHandler {
           continue;
         }
         const icon = modifier?.getIcon(false);
-        if (icon) {
+        if (modifier && icon) {
+          this.pictureLabels.set(icon, modifier.type.name);
           const rowHeightModifier = Math.floor(visibleModifierIndex / 7);
           icon.setPosition(24 * (visibleModifierIndex % 7), 20 + 35 * rowHeightModifier);
           modifierIconsContainer.add(icon);
@@ -914,6 +956,7 @@ export class RunInfoUiHandler extends UiHandler {
             ) {
               itemIcon.list[1].clearTint();
             }
+            this.pictureLabels.set(itemIcon, item.type.name);
             itemIcon.setScale(heldItemsScale);
             itemIcon.setPosition((index % 19) * 10, row * 10);
             heldItemsContainer.add(itemIcon);
@@ -1035,6 +1078,7 @@ export class RunInfoUiHandler extends UiHandler {
         })
         .setRenderNodeRole("BatchHandler", globalScene.spriteBatchHandler);
       this.hallofFameContainer.add(pokemonSprite);
+      this.pictureLabels.set(pokemonSprite, pkmn.name);
       const speciesLoaded: Map<SpeciesId, boolean> = new Map<SpeciesId, boolean>();
       speciesLoaded.set(id, false);
 
@@ -1060,6 +1104,35 @@ export class RunInfoUiHandler extends UiHandler {
     });
     this.hallofFameContainer.setVisible(false);
     this.runContainer.add(this.hallofFameContainer);
+  }
+
+  /**
+   * The page as text, with no cursor: the arrows move through nothing here (Left goes back).
+   * The main page's left column (result, then mode, length, money and luck) is drawn above the party, one band per
+   * member's box, not beside it: a side column is cut to a third of the width, too narrow for a member's lines.
+   */
+  override getScreenText(): ScreenText {
+    // The header, which also covers any message box under this page
+    const message = [i18next.t("runHistory:runInfo"), this.runInfo.name].filter(part => part).join(" ");
+    if (this.pageMode === RunInfoUiMode.HALL_OF_FAME) {
+      return { message, options: readTexts(this.hallofFameContainer, this.pictureLabels) };
+    }
+    if (this.pageMode === RunInfoUiMode.ENDING_ART) {
+      return { message, options: readTexts(this.endCardContainer, this.pictureLabels) };
+    }
+    const left = [this.runResultContainer, this.runInfoContainer].flatMap(box => readTexts(box, this.pictureLabels));
+    // Each box's columns, left to right (name and ability, stats, moves; or its held items), as a row each
+    const members = this.partyContainer.list.map(member =>
+      (member as Phaser.GameObjects.Container).list
+        .toSorted((a, b) => (a as Phaser.GameObjects.Container).x - (b as Phaser.GameObjects.Container).x)
+        .map(part => readTexts(part, this.pictureLabels).join(" · "))
+        .filter(row => row),
+    );
+    return {
+      message,
+      options: [...left, ...members.flat()],
+      groups: [left, ...members].map(rows => ({ count: rows.length, columns: 1 })),
+    };
   }
 
   /**

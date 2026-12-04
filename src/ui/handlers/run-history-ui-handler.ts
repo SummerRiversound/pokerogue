@@ -12,6 +12,7 @@ import type { RunEntry } from "#types/save-data";
 import { MessageUiHandler } from "#ui/message-ui-handler";
 import { RunDisplayMode } from "#ui/run-info-ui-handler";
 import { addTextObject } from "#ui/text";
+import type { ScreenText } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { fixedInt, formatLargeNumber } from "#utils/common";
 import i18next from "i18next";
@@ -204,6 +205,19 @@ export class RunHistoryUiHandler extends MessageUiHandler {
     return changed;
   }
 
+  /** One row per run, `maxRows` of them shown, the list scrolling under a cursor that stays on screen */
+  override getScreenText(): ScreenText {
+    if (this.runs.length === 0) {
+      return { ...super.getScreenText(), message: i18next.t("saveSlotSelectUiHandler:empty"), options: [] };
+    }
+    return {
+      ...super.getScreenText(),
+      options: this.runs.map(run => run.summary),
+      cursor: this.scrollCursor + this.cursor,
+      groups: [{ count: this.runs.length, columns: 1, shownRows: { first: this.scrollCursor, count: this.maxRows } }],
+    };
+  }
+
   private setScrollCursor(scrollCursor: number): boolean {
     const changed = scrollCursor !== this.scrollCursor;
 
@@ -252,6 +266,8 @@ export class RunHistoryUiHandler extends MessageUiHandler {
  */
 class RunEntryContainer extends Phaser.GameObjects.Container {
   public entryData: RunEntry;
+  /** The run as one line of text: its result, mode and wave, when it ended, and its party */
+  public summary = "";
 
   constructor(entryData: RunEntry, slotId: number) {
     super(globalScene, 0, slotId * 56);
@@ -272,6 +288,7 @@ class RunEntryContainer extends Phaser.GameObjects.Container {
    * The player's party and their levels at the time of the last wave of the run are also displayed.
    */
   private setup(run: RunEntry) {
+    const summary: string[] = [];
     const victory = run.isVictory;
     const data = globalScene.gameData.parseSessionData(JSON.stringify(run.entry));
 
@@ -282,6 +299,7 @@ class RunEntryContainer extends Phaser.GameObjects.Container {
     if (victory) {
       const gameOutcomeLabel = addTextObject(8, 5, `${i18next.t("runHistory:victory")}`, TextStyle.WINDOW);
       this.add(gameOutcomeLabel);
+      summary.push(gameOutcomeLabel.text);
     } else {
       // Run Result: Defeats
       const genderIndex = settings.general.playerGender;
@@ -297,6 +315,7 @@ class RunEntryContainer extends Phaser.GameObjects.Container {
         );
         enemyContainer.add(gameOutcomeLabel);
         const textWidth = gameOutcomeLabel.displayWidth;
+        const enemies: string[] = [];
         data.enemyParty.forEach((enemyData, e) => {
           const enemyIconContainer = globalScene.add.container(textWidth + e * 25, -8);
           enemyIconContainer.setScale(0.75);
@@ -317,9 +336,11 @@ class RunEntryContainer extends Phaser.GameObjects.Container {
           enemyIconContainer.add(enemyIcon);
           enemyIconContainer.add(enemyLevel);
           enemyContainer.add(enemyIconContainer);
+          enemies.push(`${enemy.name} ${enemyLevel.text}`);
           enemy.destroy();
         });
         this.add(enemyContainer);
+        summary.push(`${gameOutcomeLabel.text}${enemies.join(", ")}`);
       } else if (
         data.battleType === BattleType.TRAINER
         || (data.battleType === BattleType.MYSTERY_ENCOUNTER && data.trainer)
@@ -344,6 +365,7 @@ class RunEntryContainer extends Phaser.GameObjects.Container {
           TextStyle.WINDOW,
         );
         this.add(gameOutcomeLabel);
+        summary.push(gameOutcomeLabel.text);
       }
     }
 
@@ -381,15 +403,23 @@ class RunEntryContainer extends Phaser.GameObjects.Container {
     }
     gameModeLabel.appendText(i18next.t("saveSlotSelectUiHandler:wave") + " " + data.waveIndex, false);
     this.add(gameModeLabel);
+    // The Spliced icon, in words
+    summary.push(
+      data.gameMode === GameModes.SPLICED_ENDLESS
+        ? `${i18next.t("gameMode:endlessSpliced")} - ${i18next.t("saveSlotSelectUiHandler:wave")} ${data.waveIndex}`
+        : gameModeLabel.text,
+    );
 
     const timestampLabel = addTextObject(8, 33, new Date(data.timestamp).toLocaleString(), TextStyle.WINDOW);
     this.add(timestampLabel);
+    summary.push(timestampLabel.text);
 
     // pokemonIconsContainer holds the run's party Pokemon icons and levels
     // Icons should be level with each other here, but there are significant number of icons that have a center axis / position far from the norm.
     // The code here does not account for icon weirdness.
     const pokemonIconsContainer = globalScene.add.container(140, 17);
 
+    const party: string[] = [];
     data.party.forEach((p: PokemonData, i: number) => {
       const iconContainer = globalScene.add.container(26 * i, 0);
       iconContainer.setScale(0.75);
@@ -411,10 +441,13 @@ class RunEntryContainer extends Phaser.GameObjects.Container {
       iconContainer.add(text);
 
       pokemonIconsContainer.add(iconContainer);
+      party.push(`${pokemon.name} ${text.text}`);
 
       pokemon.destroy();
     });
 
     this.add(pokemonIconsContainer);
+    summary.push(party.join(", "));
+    this.summary = summary.join(" · ");
   }
 }

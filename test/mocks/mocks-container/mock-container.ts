@@ -177,6 +177,25 @@ export class MockContainer implements MockGameObject {
     return { width: this.width, height: this.height };
   }
 
+  // Corners the records screens (achievements, run history and info) place their text against
+  getTopRight() {
+    return { x: 0, y: 0 };
+  }
+
+  getBottomRight() {
+    return { x: 0, y: 0 };
+  }
+
+  getCenter() {
+    return { x: 0, y: 0 };
+  }
+
+  getBottomCenter() {
+    return { x: 0, y: 0 };
+  }
+
+  update(): void {}
+
   setColor(_color): this {
     // Sets the tint of this Game Object.
     return this;

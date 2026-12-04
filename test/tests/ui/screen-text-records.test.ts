@@ -1,0 +1,263 @@
+import { AbilityId } from "#enums/ability-id";
+import { Button } from "#enums/buttons";
+import { MoveId } from "#enums/move-id";
+import { SpeciesId } from "#enums/species-id";
+import { UiMode } from "#enums/ui-mode";
+import { achvs } from "#system/achv";
+import { GameManager } from "#test/framework/game-manager";
+import type { AchvsUiHandler } from "#ui/achvs-ui-handler";
+import type { GameStatsUiHandler } from "#ui/game-stats-ui-handler";
+import type { RunHistoryUiHandler } from "#ui/run-history-ui-handler";
+import type { ScreenText } from "#ui/ui-handler";
+import Phaser from "phaser";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOOKS, renderLook, stripAnsi } from "../../../scripts/terminal/looks";
+
+const labels = { title: "", battle: "", log: "", message: "", actions: "", you: "", foe: "", next: "" };
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Draw the screen in every look, 80 columns wide, as plain text */
+function drawn(screen: ScreenText | undefined): string[] {
+  return LOOKS.map(look => {
+    const frame = {
+      status: [],
+      field: [],
+      log: [],
+      options: screen?.options ?? [],
+      ...(screen?.cursor === undefined ? {} : { cursor: screen.cursor }),
+      ...(screen?.groups ? { groups: screen.groups } : {}),
+      details: [],
+      waiting: false,
+      footer: { kind: "notice", text: "" } as const,
+    };
+    return stripAnsi(renderLook(look, frame, labels, 80));
+  });
+}
+
+/** The highlighted option's text in every look, cut to the look's width when it is a long list row */
+const drawnMarks = (screen: ScreenText | undefined) =>
+  drawn(screen).map(text =>
+    text
+      .match(/[▶❯] ?\S+(?: \S+)*/g)
+      ?.at(-1)
+      ?.replace(/^[▶❯] ?/, ""),
+  );
+
+/**
+ * The highlighted grid cell's text in every look: the full text on its own line when the cell had to be cut,
+ * otherwise the cell itself (icon grids have cells too narrow for a space)
+ */
+function drawnCell(screen: ScreenText | undefined): string | undefined {
+  const cells = drawn(screen).map(text => text.match(/ ▶ (.+?)\s*[│║]?\s*$/m)?.[1] ?? text.match(/▶(\S+)/)?.[1]);
+  expect(new Set(cells).size).toBe(1);
+  return cells[0];
+}
+
+describe("UI - records screen text", () => {
+  let phaserGame: Phaser.Game;
+  let game: GameManager;
+
+  beforeAll(() => {
+    phaserGame = new Phaser.Game({
+      type: Phaser.HEADLESS,
+    });
+  });
+
+  beforeEach(() => {
+    game = new GameManager(phaserGame);
+    game.override
+      .battleStyle("single")
+      .ability(AbilityId.BALL_FETCH)
+      .moveset([MoveId.TACKLE, MoveId.GROWL])
+      .enemySpecies(SpeciesId.MAGIKARP)
+      .enemyAbility(AbilityId.BALL_FETCH)
+      .enemyMoveset(MoveId.SPLASH);
+  });
+
+  it("draws the achievement and voucher grids 18 icons a row, 4 rows shown, the cursor where the arrows move it", async () => {
+    await game.importData("./test/utils/saves/everything.prsv");
+    await game.runToTitle();
+    // Every other achievement unlocked, so the grid shows names and `???` side by side
+    game.scene.gameData.achvUnlocks = Object.fromEntries(
+      Object.values(achvs)
+        .filter((_, i) => i % 2 === 0)
+        .map(achv => [achv.id, 1]),
+    );
+    const handler = game.scene.ui.handlers[UiMode.ACHIEVEMENTS] as AchvsUiHandler;
+    // The header's key icon is a plain Phaser sprite, whose width a headless game cannot measure
+    Object.defineProperty(handler["headerActionButton"], "displayWidth", { value: 16 });
+    await game.scene.ui.setOverlayMode(UiMode.ACHIEVEMENTS);
+
+    /** The highlighted item's place among all items, from the handler's cursor and scroll fields */
+    const highlightedIndex = () => handler["scrollCursor"] * 18 + handler.getCursor();
+    const check = () => {
+      const screen = game.scene.ui.getScreenText();
+      expect(screen?.groups).toEqual([
+        { count: handler["currentTotal"], columns: 18, shownRows: { first: handler["scrollCursor"], count: 4 } },
+      ]);
+      expect(screen?.cursor).toBe(highlightedIndex());
+      // The title under the grid names the highlighted item, as the game shows it
+      expect(drawnCell(screen)).toBe(handler["titleText"].text);
+    };
+
+    check();
+    // Along the first row and around its ends, down past the fourth row so the grid scrolls, back up past the
+    // top so it wraps to the last rows, and down off the last row back to the top
+    const presses = [
+      Button.RIGHT,
+      Button.RIGHT,
+      Button.LEFT,
+      Button.LEFT,
+      Button.LEFT,
+      Button.RIGHT,
+      ...new Array(5).fill(Button.DOWN),
+      ...new Array(6).fill(Button.UP),
+      Button.DOWN,
+    ];
+    let scrolled = false;
+    for (const button of presses) {
+      game.scene.ui.processInput(button);
+      check();
+      scrolled ||= handler["scrollCursor"] > 0;
+    }
+    expect(scrolled).toBe(true);
+
+    // The vouchers tab, the same grid
+    game.scene.ui.processInput(Button.ACTION);
+    check();
+    for (const button of [Button.LEFT, Button.DOWN, Button.RIGHT, Button.UP, Button.UP]) {
+      game.scene.ui.processInput(button);
+      check();
+    }
+
+    game.scene.ui.processInput(Button.CANCEL);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.TITLE));
+  });
+
+  it("draws the stats page's shown rows two to a row, scrolling with the arrows, with no cursor", async () => {
+    await game.runToTitle();
+    await game.scene.ui.setOverlayMode(UiMode.GAME_STATS);
+    const handler = game.scene.ui.getHandler() as GameStatsUiHandler;
+
+    const check = () => {
+      const screen = game.scene.ui.getScreenText();
+      expect(screen?.cursor).toBeUndefined();
+      expect(screen?.groups).toEqual([
+        { count: screen?.options?.length, columns: 2, shownRows: { first: handler.getCursor(), count: 9 } },
+      ]);
+      // Every stat the game shows is drawn, and the one just above them is not
+      const shown = handler["statLabels"]
+        .map((label, i) => [label.text, handler["statValues"][i].text])
+        .filter(([label]) => label);
+      expect(shown.length).toBeGreaterThan(0);
+      for (const text of drawn(screen)) {
+        for (const [label, value] of shown) {
+          expect(text).toMatch(new RegExp(`${escapeRegExp(label)} +${escapeRegExp(value)}`));
+        }
+        const above = screen?.options?.[(handler.getCursor() - 1) * 2];
+        // A stat may read the same as one shown (`??? 0`); only a different one tells the rows apart
+        if (above && !shown.some(cell => cell.join(" ") === above)) {
+          expect(text).not.toContain(above);
+        }
+      }
+    };
+
+    check();
+    // Down to the last page, once past it (which does nothing), and back up to the top
+    const downs = handler["maxCursorPos"] + 1;
+    for (const button of [...new Array(downs).fill(Button.DOWN), ...new Array(downs).fill(Button.UP)]) {
+      game.scene.ui.processInput(button);
+      check();
+    }
+    expect(handler.getCursor()).toBe(0);
+
+    game.scene.ui.processInput(Button.CANCEL);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.TITLE));
+  });
+
+  it("draws the run history as one row per run, 3 shown, and a run's details with no cursor", async () => {
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    const session = game.scene.gameData.getSessionSaveData();
+    for (let wave = 1; wave <= 4; wave++) {
+      await game.scene.gameData.saveRunHistory({ ...session, waveIndex: wave, timestamp: 1_000_000 * wave }, false);
+    }
+    await game.scene.ui.setOverlayMode(UiMode.RUN_HISTORY);
+    const handler = game.scene.ui.getHandler() as RunHistoryUiHandler;
+    await vi.waitFor(() => expect(handler["runs"]).toHaveLength(4));
+
+    /** The highlighted run, from where the game puts its cursor frame, 56 pixels a run */
+    const highlightedRun = () => handler["runs"][((handler["cursorObj"]?.["y"] ?? Number.NaN) - 4) / 56];
+    const check = () => {
+      const screen = game.scene.ui.getScreenText();
+      expect(screen?.groups).toEqual([
+        { count: 4, columns: 1, shownRows: { first: handler["scrollCursor"], count: 3 } },
+      ]);
+      // The run's mode and wave line, as drawn in its own window
+      const modeLine = highlightedRun().list.find(obj => /Wave \d/.test((obj as Phaser.GameObjects.Text).text));
+      for (const mark of drawnMarks(screen)) {
+        expect(mark).toContain((modeLine as Phaser.GameObjects.Text).text);
+      }
+    };
+
+    check();
+    // Down to the last run so the list scrolls, off its end back to the top, and up past the top to the bottom
+    let scrolled = false;
+    for (const button of [Button.DOWN, Button.DOWN, Button.DOWN, Button.DOWN, Button.UP, Button.UP, Button.UP]) {
+      game.scene.ui.processInput(button);
+      check();
+      scrolled ||= handler["scrollCursor"] > 0;
+    }
+    expect(scrolled).toBe(true);
+
+    // A run's details: no cursor, the run's result and its party, which the arrows do not move through
+    game.scene.ui.processInput(Button.ACTION);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.RUN_INFO));
+    const info = game.scene.ui.getScreenText();
+    expect(info?.cursor).toBeUndefined();
+    expect(info?.message).toBe("Run Info");
+    expect(info?.options?.[0]).toMatch(/Wave 3/);
+    expect(info?.options?.some(option => option.startsWith("Pikachu"))).toBe(true);
+    // The left column, then one band per party member's box
+    expect(info?.groups).toHaveLength(2);
+    expect(info?.groups?.every(group => group.columns === 1 && !group.beside)).toBe(true);
+    expect(info?.options?.[info.groups?.[0].count ?? -1]).toMatch(/^Pikachu/);
+    for (const text of drawn(info)) {
+      expect(text).toContain("Pikachu");
+      expect(text).not.toMatch(/[▶❯]/);
+    }
+
+    game.scene.ui.processInput(Button.LEFT);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.RUN_HISTORY));
+    game.scene.ui.processInput(Button.CANCEL);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.COMMAND));
+  });
+
+  it("describes a won run's hall of fame and ending pages in place of its details while they are shown", async () => {
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    await game.scene.gameData.saveRunHistory(game.scene.gameData.getSessionSaveData(), true);
+    await game.scene.ui.setOverlayMode(UiMode.RUN_HISTORY);
+    const history = game.scene.ui.getHandler() as RunHistoryUiHandler;
+    await vi.waitFor(() => expect(history["runs"]).toHaveLength(1));
+    game.scene.ui.processInput(Button.ACTION);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.RUN_INFO));
+
+    expect(game.scene.ui.getScreenText()?.options?.[0]).toMatch(/^Victory/);
+    // R shows the hall of fame over the details, with the party named; R again hides it
+    game.scene.ui.processInput(Button.CYCLE_SHINY);
+    expect(game.scene.ui.getScreenText()?.options).toContain("Pikachu");
+    expect(game.scene.ui.getScreenText()?.options?.[0]).not.toMatch(/^Victory/);
+    game.scene.ui.processInput(Button.CYCLE_SHINY);
+    expect(game.scene.ui.getScreenText()?.options?.[0]).toMatch(/^Victory/);
+    // F shows the ending art; Left goes back to the details, then to the list
+    game.scene.ui.processInput(Button.CYCLE_FORM);
+    expect(game.scene.ui.getScreenText()?.options).toEqual(["Congratulations!"]);
+    game.scene.ui.processInput(Button.LEFT);
+    expect(game.scene.ui.getScreenText()?.options?.[0]).toMatch(/^Victory/);
+
+    game.scene.ui.processInput(Button.LEFT);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.RUN_HISTORY));
+    game.scene.ui.processInput(Button.CANCEL);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.COMMAND));
+  });
+});

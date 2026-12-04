@@ -7,7 +7,7 @@ import { DexAttr } from "#enums/dex-attr";
 import { TextStyle } from "#enums/text-style";
 import type { GameData } from "#system/game-data";
 import { addTextObject } from "#ui/text";
-import { UiHandler } from "#ui/ui-handler";
+import { type ScreenText, UiHandler } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { formatFancyLargeNumber, getPlayTimeString } from "#utils/common";
 import { toTitleCase } from "#utils/strings";
@@ -464,18 +464,43 @@ export class GameStatsUiHandler extends UiHandler {
     const columns = this.columnCount;
     const statKeys = Object.keys(displayStats).slice(this.cursor * columns, this.cursor * columns + perPage);
     statKeys.forEach((key, s) => {
-      const stat = displayStats[key] as DisplayStat;
-      const value = stat.sourceFunc?.(this.gameData) ?? "-";
-      const valAsInt = Number.parseInt(value);
-      this.statLabels[s].setText(
-        !stat.hidden || Number.isNaN(value) || valAsInt ? i18next.t(`gameStatsUiHandler:${stat.label_key}`) : "???",
-      );
+      const [label, value] = this.describeStat(key);
+      this.statLabels[s].setText(label);
       this.statValues[s].setText(value);
     });
     for (let s = statKeys.length; s < perPage; s++) {
       this.statLabels[s].setText("");
       this.statValues[s].setText("");
     }
+  }
+
+  /** @returns The stat's label, `???` while a hidden stat is zero, and its value */
+  private describeStat(key: string): [label: string, value: string] {
+    const stat = displayStats[key] as DisplayStat;
+    const value = stat.sourceFunc?.(this.gameData) ?? "-";
+    const valAsInt = Number.parseInt(value);
+    const label =
+      !stat.hidden || Number.isNaN(value) || valAsInt ? i18next.t(`gameStatsUiHandler:${stat.label_key}`) : "???";
+    return [label, value];
+  }
+
+  /**
+   * Every stat as `label value`, in the game's columns with the rows it shows; there is no cursor, the arrows only
+   * scroll a row at a time.
+   */
+  override getScreenText(): ScreenText {
+    const options = Object.keys(displayStats).map(key => this.describeStat(key).join(" "));
+    return {
+      message: this.headerText.text,
+      options,
+      groups: [
+        {
+          count: options.length,
+          columns: this.columnCount,
+          shownRows: { first: this.cursor, count: GameStatsUiHandler.ROWS_PER_PAGE },
+        },
+      ],
+    };
   }
 
   /** The maximum cursor position */
