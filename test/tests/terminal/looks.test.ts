@@ -163,6 +163,7 @@ describe("Terminal client - screen looks", () => {
           { count: 3, columns: 1, beside: true },
         ],
         cursor: 6,
+        details: [],
       };
       for (const width of [80, 160]) {
         const lines = stripAnsi(renderLook(look, grid, labels, width)).split("\n");
@@ -503,6 +504,42 @@ describe("Terminal client - screen looks", () => {
       expect(row(full).slice(0, row(full).indexOf("랜덤"))).toBe(row(empty).slice(0, row(empty).indexOf("랜덤")));
     });
   }
+
+  const party: Frame = {
+    ...frame,
+    options: ["이상해씨 Lv.5 ♂ 20/20", "파이리 Lv.5 ♂ 20/20", "꼬부기 Lv.5 ♀ 20/20", "그만둔다"],
+    groups: [
+      { count: 1, columns: 1 },
+      { count: 3, columns: 1, beside: true },
+    ],
+    cursor: 0,
+    details: ["풀 / 독", "특성: 심록"],
+  };
+
+  for (const look of LOOKS) {
+    it(`${look} puts the details beside groups drawn side by side when they leave room, and under them when not`, () => {
+      const wide = stripAnsi(renderLook(look, party, labels, 120)).split("\n");
+      expect(wide.some(line => line.includes("이상해씨 Lv.5") && line.includes("풀 / 독"))).toBe(true);
+      const narrow = stripAnsi(renderLook(look, party, labels, 80)).split("\n");
+      expect(narrow.findIndex(line => line.includes("풀 / 독"))).toBeGreaterThan(
+        narrow.findIndex(line => line.includes("그만둔다")),
+      );
+    });
+  }
+
+  for (const look of ["panels", "classic"] as const) {
+    it(`${look} joins the divider beside groups drawn side by side to the box's edges`, () => {
+      for (const width of [120, 160]) {
+        expectJoinedDividers(renderLook(look, party, labels, width));
+      }
+    });
+  }
+
+  it("minimal sets a description under a name plate apart from the options, as a message, not a question", () => {
+    const lines = stripAnsi(renderLook("minimal", describedReward, labels, 80)).split("\n");
+    const description = lines.findIndex(line => line.includes("포켓몬에게 저주를 가르침."));
+    expect(lines[description + 1].trim()).toBe("");
+  });
 
   it("minimal marks the highlighted cell of a grid as it marks a list's, with ❯", () => {
     const text = stripAnsi(renderLook("minimal", { ...frame, groups: [{ count: 4, columns: 2 }] }, labels, 80));
