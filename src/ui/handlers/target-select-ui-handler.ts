@@ -7,7 +7,7 @@ import type { Pokemon } from "#field/pokemon";
 import type { ModifierBar } from "#modifiers/modifier";
 import { getMoveTargets } from "#moves/move-utils";
 import type { TargetSelectCallback } from "#types/ui-types";
-import { UiHandler } from "#ui/ui-handler";
+import { type ScreenText, UiHandler } from "#ui/ui-handler";
 import { fixedInt } from "#utils/common";
 
 export class TargetSelectUiHandler extends UiHandler {
@@ -190,6 +190,22 @@ export class TargetSelectUiHandler extends UiHandler {
       );
     });
     return ret;
+  }
+
+  override getScreenText(): ScreenText {
+    const field = globalScene.getField();
+    if (this.isMultipleTargets) {
+      // Every target is chosen at once and the arrows do nothing, so there is one choice
+      return { options: [this.targets.map(t => field[t]?.getNameToRender() ?? "").join(", ")], cursor: 0 };
+    }
+    // Foes on top, allies below, each side left to right as on the field; spots the move cannot reach are holes.
+    // Up/Down jump to the first target of the other side, which may sit in the other column
+    const positions = [BattlerIndex.ENEMY, BattlerIndex.ENEMY_2, BattlerIndex.PLAYER, BattlerIndex.PLAYER_2];
+    return {
+      options: positions.map(p => (this.targets.includes(p) ? (field[p]?.getNameToRender() ?? "") : "")),
+      cursor: positions.indexOf(this.cursor),
+      groups: [{ count: 4, columns: 2 }],
+    };
   }
 
   eraseCursor() {

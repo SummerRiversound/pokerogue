@@ -352,7 +352,7 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
       const maxPP = pokemonMove.getMovePp();
       options.push(`${pokemonMove.getName()} ${ppLabel} ${maxPP - pokemonMove.ppUsed}/${maxPP}`);
     }
-    return { options, cursor: this.getCursor() };
+    return { options, cursor: this.getCursor(), groups: [{ count: 4, columns: 2 }] };
   }
 
   displayMoves() {

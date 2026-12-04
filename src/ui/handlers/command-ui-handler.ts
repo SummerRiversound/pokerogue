@@ -11,6 +11,7 @@ import type { CommandPhase } from "#phases/command-phase";
 import { PartyUiHandler } from "#ui/party-ui-handler";
 import { addTextObject } from "#ui/text";
 import { type ScreenText, UiHandler } from "#ui/ui-handler";
+import { getPokemonTypeLocaleKey } from "#utils/i18n";
 import { canTerastallize } from "#utils/pokemon-utils";
 import i18next from "i18next";
 
@@ -197,12 +198,21 @@ export class CommandUiHandler extends UiHandler {
     return success;
   }
 
-  // shortcut: the Terastallize button is not described yet, so its cursor position has no option; add it before shipping
   override getScreenText(): ScreenText {
+    const commands = CommandUiHandler.getCommandLabels();
+    const cursor = this.getCursor();
+    if (!this.canTera()) {
+      return { options: commands, cursor, groups: [{ count: 4, columns: 2 }] };
+    }
+    const teraType = globalScene.getField()[this.fieldIndex].getTeraType();
+    const tera = i18next.t("fightUiHandler:teraHover", { type: i18next.t(getPokemonTypeLocaleKey(teraType)) });
+    // The button sits left of the box, between its rows; it is drawn level with Fight, where its Right leads,
+    // with a hole under it (Left from Pokémon also reaches it)
+    const [fight, ball, pokemon, run] = commands;
     return {
-      options: CommandUiHandler.getCommandLabels(),
-      cursor: this.getCursor(),
-      groups: [{ count: 4, columns: 2 }],
+      options: [tera, fight, ball, "", pokemon, run],
+      cursor: cursor === Command.TERA ? 0 : cursor + (cursor < 2 ? 1 : 2),
+      groups: [{ count: 6, columns: 3 }],
     };
   }
 
