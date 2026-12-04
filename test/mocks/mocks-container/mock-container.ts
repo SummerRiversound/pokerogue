@@ -49,9 +49,14 @@ export class MockContainer implements MockGameObject {
     return this;
   }
 
-  removeBetween(_startIndex, _endIndex, _destroyChild): this {
+  removeBetween(startIndex = 0, endIndex = this.list.length, destroyChild = false): this {
     // Removes multiple children across an index range
+    this.remove(this.list.slice(startIndex, endIndex), destroyChild);
     return this;
+  }
+
+  get length(): number {
+    return this.list.length;
   }
 
   addedToScene() {
