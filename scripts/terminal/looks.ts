@@ -365,7 +365,7 @@ function gridSpread(frame: Frame, width: number): number {
 
 /**
  * From about 120 columns, the options with the details to their right, as the game puts its info panels beside
- * its menus; `undefined` when there is too little room, or the options are too wide or already sit side by side
+ * its menus; `undefined` when there is too little room, or the options (groups side by side included) are too wide
  * @param drawOptions - Draws the options in the given width
  * @param lineUpWith - A divider above to put this one under, when the options fit left of it
  * @returns The rows, and how wide the options are drawn
@@ -376,7 +376,7 @@ function optionsBesideDetails(
   drawOptions: (width: number) => string[],
   lineUpWith = 0,
 ): { rows: string[]; optionsWidth: number } | undefined {
-  if (width < 110 || frame.details.length === 0 || frame.options.length === 0 || frame.groups?.some(g => g.beside)) {
+  if (width < 110 || frame.details.length === 0 || frame.options.length === 0) {
     return;
   }
   // As wide as the options need: grid cells come padded, list rows (drawn here unpadded) as long as their text
@@ -705,7 +705,8 @@ function minimal(frame: Frame, labels: LookLabels, width: number): string {
   if (frame.waiting) {
     lines.push(...continueLines(frame, labels, width - 2).map(line => `  ${line}`), "");
   } else if (frame.prompt) {
-    lines.push(...promptLines(frame.prompt, width - 2).map(line => `  ${line}`));
+    // A message under a name plate (a reward's description) is set apart from the options; a question is not
+    lines.push(...promptLines(frame.prompt, width - 2).map(line => `  ${line}`), ...(frame.nameplate ? [""] : []));
   }
   const drawOptions = (room: number) =>
     optionRows(
