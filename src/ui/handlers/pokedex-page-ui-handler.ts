@@ -69,6 +69,7 @@ import {
   getTextStyleOptions,
   updateCandyCountTextStyle,
 } from "#ui/text";
+import { type ScreenText, stripScreenTextFormatting } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { argbFromRgba, rgbHexToRgba } from "#utils/color-utils";
 import { BooleanHolder, getLocalizedSpriteKey, padInt } from "#utils/common";
@@ -1162,6 +1163,33 @@ export class PokedexPageUiHandler extends MessageUiHandler {
       return SpeciesId.PIKACHU;
     }
     return speciesDataRegistry.getSpeciesData(speciesId).starter;
+  }
+
+  /**
+   * Lists the menu, one line per entry (Left and Right turn the page to the previous or next species instead),
+   * with the species shown as details; with the ribbon tray open, its ribbons as the six-column grid the game
+   * draws to the right of the menu.
+   */
+  public override getScreenText(): ScreenText {
+    // The menu is one text object, a line per entry
+    const menu = this.optionSelectText.text.split("\n").map(stripScreenTextFormatting);
+    const details = [this.pokemonNumberText, this.pokemonNameText, this.pokemonFormText, this.pokemonCategoryText]
+      .filter(text => text.visible && text.text)
+      .map(text => stripScreenTextFormatting(text.text));
+    if (!this.isRibbonTrayOpen) {
+      return { ...super.getScreenText(), options: menu, cursor: this.cursor, details };
+    }
+    const tray = this.ribbonContainer.describe();
+    return {
+      ...super.getScreenText(),
+      options: [...menu, ...tray.names],
+      cursor: menu.length + tray.cursor,
+      groups: [
+        { count: menu.length, columns: 1 },
+        { count: tray.names.length, columns: Math.min(tray.columns, tray.names.length), beside: true },
+      ],
+      details,
+    };
   }
 
   public override processInput(button: Button): boolean {

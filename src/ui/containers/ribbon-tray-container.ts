@@ -106,6 +106,15 @@ export class RibbonTray extends Phaser.GameObjects.Container {
     return changed;
   }
 
+  /** @returns The ribbons' names in tray order, the highlighted one's index, and how many fit a row */
+  public describe(): { names: string[]; cursor: number; columns: number } {
+    return {
+      names: this.ribbons.map(ribbon => i18next.t(`ribbons:name.${getRibbonKey(ribbon)}`)),
+      cursor: this.trayCursor,
+      columns: this.maxColumns,
+    };
+  }
+
   open(species: PokemonSpecies): boolean {
     const ribbons: RibbonFlag[] = (this.ribbons = []);
 

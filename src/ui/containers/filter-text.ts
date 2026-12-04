@@ -196,6 +196,11 @@ export class FilterText extends Phaser.GameObjects.Container {
     }
   }
 
+  /** @returns Each row as drawn, top to bottom: its label and what it searches for */
+  public getRowTexts(): string[] {
+    return this.labels.map((label, i) => `${label.text} ${this.selections[i].text}`);
+  }
+
   getValue(row: number): string {
     return this.selections[row].getWrappedText()[0];
   }
