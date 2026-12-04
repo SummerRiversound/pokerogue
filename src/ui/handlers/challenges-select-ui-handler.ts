@@ -7,10 +7,11 @@ import { Color, ShadowColor } from "#enums/color";
 import { TextStyle } from "#enums/text-style";
 import { TabMenu } from "#ui/tab-menu";
 import { addTextObject } from "#ui/text";
-import { UiHandler } from "#ui/ui-handler";
+import { type ScreenText, stripScreenTextFormatting, UiHandler } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { getRibbonsToAward } from "#utils/challenge-utils";
 import { getLocalizedSpriteKey } from "#utils/common";
+import { getPokemonTypeLocaleKey } from "#utils/i18n";
 import { addMask } from "#utils/mask-utils";
 import { getRibbonKey, orderedRibbons } from "#utils/ribbon-utils";
 import i18next from "i18next";
@@ -699,6 +700,33 @@ export class GameChallengesUiHandler extends UiHandler {
     this.setCursor(this.cursor);
 
     return true;
+  }
+
+  /**
+   * Describe the screen as on the canvas: the category tabs on top, the challenge rows the game scrolls through
+   * (each value between the ‹ › arrows the game shows while Left/Right can still change it), then Start below.
+   */
+  public override getScreenText(): ScreenText {
+    const rows = this.getFilteredChallenges().map(challenge => {
+      const value =
+        challenge.id === Challenges.SINGLE_TYPE
+          ? i18next.t(getPokemonTypeLocaleKey(challenge.value - 1))
+          : challenge.getValue();
+      const left = challenge.value === 0 ? "" : "‹ ";
+      const right = challenge.value === challenge.maxValue ? "" : " ›";
+      return stripScreenTextFormatting(`${challenge.name}: ${left}${value}${right}`);
+    });
+    return {
+      message: this.tabMenu.getScreenText(),
+      options: [...rows, this.startText.text],
+      cursor: this.startCursor.visible ? rows.length : this.cursor + this.scrollCursor,
+      // Down from the last row reaches Start below it; Up from the first row also does, wrapping as no layout can show
+      groups: [
+        { count: rows.length, columns: 1, shownRows: { first: this.scrollCursor, count: MAX_ROWS_TO_DISPLAY } },
+        { count: 1, columns: 1 },
+      ],
+      details: [stripScreenTextFormatting(this.descriptionText.text)],
+    };
   }
 
   private getActiveChallenge(): Challenge {

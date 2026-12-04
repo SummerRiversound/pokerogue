@@ -108,6 +108,11 @@ export class TabMenu extends Phaser.GameObjects.Container {
     }
   }
 
+  /** @returns The tab labels in a row as plain text, the selected one in brackets */
+  public getScreenText(): string {
+    return this.labels.map((label, i) => (i === this.selectedIndex ? `[${label}]` : label)).join(" · ");
+  }
+
   public setIndex(index: number): void {
     this.selectedIndex = index;
     this.updateTabs();

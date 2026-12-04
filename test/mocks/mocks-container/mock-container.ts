@@ -86,6 +86,9 @@ export class MockContainer implements MockGameObject {
     return this;
   }
 
+  /** Called by the challenge screen after changing its text */
+  update(): void {}
+
   setOrigin(x = 0.5, y = x): this {
     this.x = x;
     this.y = y;
