@@ -16,7 +16,7 @@ import type { PokemonMove } from "#moves/pokemon-move";
 import type { CommandPhase } from "#phases/command-phase";
 import { MoveInfoOverlay } from "#ui/move-info-overlay";
 import { addTextObject, getTextColor } from "#ui/text";
-import { type ScreenText, UiHandler } from "#ui/ui-handler";
+import { describeMoveInfo, type ScreenText, stripScreenTextFormatting, UiHandler } from "#ui/ui-handler";
 import { fixedInt, getLocalizedSpriteKey, padInt } from "#utils/common";
 import i18next from "i18next";
 
@@ -339,8 +339,13 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
     return i18next.t("fightUiHandler:effectivenessMultiplier", { effectiveness });
   }
 
+  /**
+   * Lays the four moves out two by two as the game does; the highlighted move's info panel (type, category, power,
+   * accuracy), how well it works on each foe when type hints are on, and its description are the details.
+   */
   override getScreenText(): ScreenText {
-    const moveset = (globalScene.phaseManager.getCurrentPhase() as CommandPhase).getPokemon().getMoveset();
+    const pokemon = (globalScene.phaseManager.getCurrentPhase() as CommandPhase).getPokemon();
+    const moveset = pokemon.getMoveset();
     const ppLabel = i18next.t("fightUiHandler:pp");
     const options: string[] = [];
     for (let moveIndex = 0; moveIndex < 4; moveIndex++) {
@@ -352,7 +357,28 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
       const maxPP = pokemonMove.getMovePp();
       options.push(`${pokemonMove.getName()} ${ppLabel} ${maxPP - pokemonMove.ppUsed}/${maxPP}`);
     }
-    return { options, cursor: this.getCursor(), groups: [{ count: 4, columns: 2 }] };
+    const highlighted = moveset[this.getCursor()];
+    if (!highlighted) {
+      return { options, cursor: this.getCursor(), groups: [{ count: 4, columns: 2 }] };
+    }
+    const move = highlighted.getMove();
+    const effectiveness =
+      settings.display.typeHintsMode === TypeHints.OFF
+        ? []
+        : pokemon.getOpponents().flatMap(opponent => {
+            const text = this.getEffectivenessText(pokemon, opponent, highlighted);
+            return text === undefined ? [] : [`${opponent.getNameToRender()} ${text}`];
+          });
+    return {
+      options,
+      cursor: this.getCursor(),
+      groups: [{ count: 4, columns: 2 }],
+      details: [
+        describeMoveInfo(move, pokemon.getMoveType(move)),
+        ...(effectiveness.length > 0 ? [effectiveness.join(" · ")] : []),
+        stripScreenTextFormatting(move.effect),
+      ],
+    };
   }
 
   displayMoves() {

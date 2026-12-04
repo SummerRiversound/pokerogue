@@ -11,6 +11,12 @@ export interface FieldRow {
   hp: number;
   maxHp: number;
   status?: string;
+  /** Its types, as its info box shows them */
+  types?: string[];
+  /** Its stat stages that are not 0, each as the stat's name and the signed stage (`공격 +1`) */
+  stages?: string[];
+  /** The items it holds, as the modifier bar shows them */
+  items?: string[];
 }
 
 /** What the bottom line shows: key help, the search being typed, or a one-off notice */
@@ -38,6 +44,8 @@ export interface Frame {
   /** Facts for the top line (mode, wave, money) */
   status: string[];
   field: FieldRow[];
+  /** What the arena flyout lists: the weather, the terrain and each side's effects, one line per side */
+  effects?: string[];
   /** Recent messages, oldest first */
   log: string[];
   /** What the message box shows, as far as it is typed out, or the question the options answer */
@@ -46,6 +54,7 @@ export interface Frame {
   cursor?: number;
   /** How the options are laid out; without groups they are one list */
   groups?: OptionGroup[];
+  /** What the screen shows besides the options (the highlighted move's power, a page of the summary), line by line */
   details: string[];
   /** Whether the game waits for Enter to go on */
   waiting: boolean;
@@ -145,12 +154,49 @@ function hpBar(hp: number, maxHp: number): { bar: string; numbers: string } {
   };
 }
 
-const fieldLine = (row: FieldRow, labels: LookLabels, nameWidth: number) => {
+/** A Pokémon's types joined as one word, `풀·독` */
+const typesText = (row: FieldRow) => (row.types ?? []).join("·");
+
+/** How wide the field's columns are: the longest name and the longest types, within limits */
+const fieldColumns = (field: FieldRow[]) => ({
+  name: Math.min(12, Math.max(...field.map(row => displayWidth(row.name)), 4)),
+  types: Math.min(14, Math.max(...field.map(row => displayWidth(typesText(row))), 0)),
+});
+
+/**
+ * A Pokémon's line on the field (side, name, level, types, HP, status), and under it, when it has any, its stat
+ * stages (raised in green, lowered in red) and held items
+ */
+const fieldLines = (row: FieldRow, labels: LookLabels, columns: { name: number; types: number }): string[] => {
   const { bar, numbers } = hpBar(row.hp, row.maxHp);
   const side = dim(fitPlain(row.foe ? labels.foe : labels.you, 4));
   const status = row.status ? ` ${style("35", row.status)}` : "";
-  return `${side} ${bold(fitPlain(row.name, nameWidth))} Lv.${row.level}  ${bar} ${numbers}${status}`;
+  const types = columns.types > 0 ? ` ${accent(fitPlain(typesText(row), columns.types))}` : "";
+  const level = fitPlain(`Lv.${row.level}`, 6);
+  const extras = extraText(row);
+  return [
+    `${side} ${bold(fitPlain(row.name, columns.name))} ${level}${types}  ${bar} ${numbers}${status}`,
+    ...(extras ? [`     ${extras}`] : []),
+  ];
 };
+
+/** A Pokémon's stat stages and held items on one line, or "" when it has neither */
+const extraText = (row: FieldRow): string => {
+  const stages = (row.stages ?? []).map(stage => style(/ -\d+$/.test(stage) ? "31" : "32", stage)).join(" ");
+  const items = (row.items ?? []).join(", ");
+  return [stages, items && dim(items)].filter(Boolean).join("  ");
+};
+
+/** The arena flyout's lines: each side's heading, then its effects */
+const effectLines = (frame: Frame): string[] =>
+  (frame.effects ?? []).map(line => {
+    const [, heading, effects] = /^([^:]+): (.*)$/.exec(line) ?? [undefined, "", line];
+    return heading ? `${style("33", `${heading}:`)} ${effects}` : effects;
+  });
+
+/** The screen's details, each wrapped to `width`, so a long one (a move's description) is never cut */
+const detailLines = (frame: Frame, width: number): string[] =>
+  frame.details.flatMap(detail => wrapPlain(detail, width));
 
 /** The options near the cursor (all of them when there is no cursor), as [index, text] pairs plus gap markers */
 function visibleOptions(frame: Frame, rows = 15): (number | "gap")[] {
@@ -367,11 +413,14 @@ const continueLines = (frame: Frame, labels: LookLabels, width: number): string[
 /** A: lazygit/k9s-like bordered sections for the field, the log and the options */
 function panels(frame: Frame, labels: LookLabels, width: number): string {
   const inner = width - 2;
-  const nameWidth = Math.min(12, Math.max(...frame.field.map(row => displayWidth(row.name)), 4));
+  const columns = fieldColumns(frame.field);
   const dimmed = behind(frame);
   const sections: [string | undefined, string[]][] = [];
   if (frame.field.length > 0) {
-    sections.push([labels.battle, frame.field.map(row => dimmed(fieldLine(row, labels, nameWidth)))]);
+    sections.push([
+      labels.battle,
+      [...frame.field.flatMap(row => fieldLines(row, labels, columns)), ...effectLines(frame)].map(dimmed),
+    ]);
   }
   if (frame.log.length > 0) {
     sections.push([labels.log, logLines(frame.log, 4, inner - 2).map(dimmed)]);
@@ -379,7 +428,11 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
   const options = optionRows(frame, inner - 2, (text, isSelected) =>
     isSelected ? selected(fitPlain(` ▶ ${text}`, inner - 2)) : `   ${text}`,
   ).map(dimmed);
-  const details = frame.details.map(detail => dimmed(dim(`[${detail}]`)));
+  // The details sit under the options, past a dotted rule, as the game's info panels sit beside its menus
+  const details =
+    frame.details.length > 0
+      ? [...(options.length > 0 ? [border("┄".repeat(inner - 2))] : []), ...detailLines(frame, inner - 2).map(dimmed)]
+      : [];
   const below = [...(options.length > 0 ? ["", ...options] : []), ...details];
   // The message box is titled with the name plate, where the game puts its name box
   const messageTitle = frame.nameplate ? plate(frame.nameplate) : labels.message;
@@ -412,11 +465,16 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
 
 /** B: Charm-like, no borders, only weight, colour and dimming */
 function minimal(frame: Frame, labels: LookLabels, width: number): string {
-  const nameWidth = Math.min(12, Math.max(...frame.field.map(row => displayWidth(row.name)), 4));
+  const columns = fieldColumns(frame.field);
   const dimmed = behind(frame);
   const lines = [dimmed(`${bold(accent(labels.title))} ${dim(frame.status.join(" · "))}`), ""];
   if (frame.field.length > 0) {
-    lines.push(...frame.field.map(row => dimmed(`  ${fieldLine(row, labels, nameWidth)}`)), "");
+    lines.push(
+      ...[...frame.field.flatMap(row => fieldLines(row, labels, columns)), ...effectLines(frame)].map(line =>
+        dimmed(`  ${line}`),
+      ),
+      "",
+    );
   }
   if (frame.log.length > 0) {
     lines.push(...logLines(frame.log, 4, width - 2).map(line => dimmed(`  ${line}`)), "");
@@ -433,7 +491,9 @@ function minimal(frame: Frame, labels: LookLabels, width: number): string {
     ...optionRows(frame, width - 4, (text, isSelected) =>
       isSelected ? bold(accent(`  ❯ ${text}`)) : dim(`    ${text}`),
     ).map(dimmed),
-    ...frame.details.map(detail => dimmed(dim(`  [${detail}]`))),
+    // The details under a bar of their own, apart from the options
+    ...(frame.details.length > 0 ? [""] : []),
+    ...detailLines(frame, width - 6).map(line => dimmed(`  ${border("│")} ${line}`)),
     "",
     footerLine(frame.footer),
   );
@@ -447,12 +507,16 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
   const lines: string[] = [];
   for (const row of frame.field) {
     const { bar, numbers } = hpBar(row.hp, row.maxHp);
-    const nameLine = `${bold(row.name)} ${dim(`Lv.${row.level}`)}${row.status ? ` ${style("35", row.status)}` : ""}`;
+    const types = row.types?.length ? ` ${accent(typesText(row))}` : "";
+    const nameLine = `${bold(row.name)} ${dim(`Lv.${row.level}`)}${types}${row.status ? ` ${style("35", row.status)}` : ""}`;
     const hpLine = `${dim("HP")} ${bar} ${numbers}`;
-    // Foes stand on the right, as on the game's field
-    const indent = row.foe ? " ".repeat(Math.max(0, width - 24 - displayWidth(row.name))) : "  ";
-    lines.push(dimmed(indent + nameLine), dimmed(indent + hpLine));
+    const extras = extraText(row);
+    // Foes stand on the right, as on the game's field, their info box as wide as its widest line
+    const boxWidth = Math.max(displayWidth(nameLine), displayWidth(hpLine), displayWidth(extras));
+    const indent = row.foe ? " ".repeat(Math.max(2, width - 2 - boxWidth)) : "  ";
+    lines.push(dimmed(indent + nameLine), dimmed(indent + hpLine), ...(extras ? [dimmed(indent + extras)] : []));
   }
+  lines.push(...effectLines(frame).map(line => dimmed(` ${line}`)));
   lines.push(dim(` ${[labels.title, ...frame.status].join(" · ")}`));
 
   const box = (rows: string[]) => [
@@ -479,9 +543,18 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
       }
       return isSelected ? selected(`▶${text}`) : ` ${text}`;
     };
+    // The details under a divider in the same box, as the game's info panel sits by its menu
+    const details = detailLines(frame, inner - 2);
     lines.push(
-      ...box([...optionRows(frame, inner - 2, mark), ...frame.details.map(detail => dim(`[${detail}]`))].map(dimmed)),
+      ...box(
+        [
+          ...optionRows(frame, inner - 2, mark),
+          ...(details.length > 0 ? [border("─".repeat(inner - 2)), ...details] : []),
+        ].map(dimmed),
+      ),
     );
+  } else if (frame.details.length > 0) {
+    lines.push(...box(detailLines(frame, inner - 2).map(dimmed)));
   }
   lines.push(footerLine(frame.footer));
   return lines.map(line => fitStyled(line, width).trimEnd()).join("\n");

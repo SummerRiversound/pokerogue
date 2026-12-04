@@ -5,6 +5,7 @@ import { Button } from "#enums/buttons";
 import { MoveId } from "#enums/move-id";
 import { PartyUiMode } from "#enums/party-ui-mode";
 import { SpeciesId } from "#enums/species-id";
+import { StatusEffect } from "#enums/status-effect";
 import { UiMode } from "#enums/ui-mode";
 import { GameManager } from "#test/framework/game-manager";
 import type { PartyUiHandler } from "#ui/party-ui-handler";
@@ -161,6 +162,17 @@ describe("UI - party screen text", () => {
     Button.LEFT,
     Button.DOWN,
   ];
+
+  it("shows a member's status, which the game draws as an icon by the level", async () => {
+    game.override.battleStyle("single").statusEffect(StatusEffect.POISON);
+    await game.classicMode.startBattle(...SPECIES);
+    await openParty();
+
+    const options = game.scene.ui.getScreenText()?.options ?? [];
+    expect(options[0]).toMatch(/ poisoning$/);
+
+    await backToCommand();
+  });
 
   it("lays out a singles party as the lead on the left and the bench beside it, Cancel at its bottom", async () => {
     game.override.battleStyle("single");
@@ -374,6 +386,37 @@ describe("UI - party screen text", () => {
         { count: 5, columns: 1 },
       ]);
       expect(screen?.options?.slice(3)).toEqual(["Tackle 35/35", "Growl 40/40", "- --/--", "- --/--", "Cancel"]);
+
+      game.scene.ui.processInput(Button.CANCEL); // leave the move list
+      game.scene.ui.processInput(Button.CANCEL); // leave the summary
+      await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.PARTY));
+      await backToCommand();
+    });
+
+    it("describes what each page's icons show and keeps its lines apart, the highlighted move's info included", async () => {
+      game.override
+        .battleStyle("single")
+        .statusEffect(StatusEffect.POISON)
+        .startingHeldItems([{ name: "BERRY", type: BerryType.SITRUS }]);
+      await game.classicMode.startBattle(SpeciesId.BULBASAUR);
+      const handler = await openSummary();
+
+      const profile = game.scene.ui.getScreenText()?.details ?? [];
+      expect(profile).toContain("Type/ Grass Poison");
+      expect(profile.some(line => /^Status poisoning\b/.test(line))).toBe(true);
+      // The trainer, the ability and the memo are rows of their own
+      expect(profile.find(line => line.startsWith("OT/"))).not.toMatch(/Ball Fetch|nature/);
+      // The move info box belongs to the moves page
+      expect(profile.join(" ")).not.toContain("Power");
+
+      await pressSummary(handler, [Button.RIGHT]);
+      expect(game.scene.ui.getScreenText()?.details?.join(" ")).toContain("Sitrus Berry");
+
+      // Reaching the Moves tab puts the cursor on the first move
+      await pressSummary(handler, [Button.RIGHT]);
+      const moves = game.scene.ui.getScreenText()?.details ?? [];
+      expect(moves).toContain("Normal · Physical · Power 40 · Accuracy 100");
+      expect(moves.join(" ")).toContain(allMoves[MoveId.TACKLE].effect);
 
       game.scene.ui.processInput(Button.CANCEL); // leave the move list
       game.scene.ui.processInput(Button.CANCEL); // leave the summary
