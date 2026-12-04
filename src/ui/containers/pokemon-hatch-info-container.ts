@@ -12,6 +12,7 @@ import { addTextObject, updateCandyCountTextStyle } from "#ui/text";
 import { argbFromRgba, rgbHexToRgba } from "#utils/color-utils";
 import { padInt } from "#utils/common";
 import { getDexNumber, getStarterColors } from "#utils/pokemon-utils";
+import i18next from "i18next";
 import { PokemonInfoContainer } from "./pokemon-info-container";
 
 /**
@@ -116,6 +117,21 @@ export class PokemonHatchInfoContainer extends PokemonInfoContainer {
     super.add(this.pokemonEggMoveContainers);
 
     return this;
+  }
+
+  /**
+   * Describe the panel: the number and name with the gender and shiny star, the candy count, the rest of the box
+   * (see {@linkcode PokemonInfoContainer.getScreenText}), and the egg moves, `(+)` marking one this hatch unlocked
+   */
+  public override getScreenText(): string[] {
+    return [
+      [this.shownText(this.pokemonNumberText), this.shownText(this.pokemonNameText), this.describeBadges()]
+        .filter(Boolean)
+        .join(" "),
+      `${i18next.t("filterBar:sortByCandies")} ${this.shownText(this.pokemonCandyCountText)}`,
+      ...this.describeLines(),
+      `${i18next.t("starterSelectUiHandler:eggMoves")}: ${this.pokemonEggMoveLabels.map(label => this.shownText(label)).join(" · ")}`,
+    ];
   }
 
   /**

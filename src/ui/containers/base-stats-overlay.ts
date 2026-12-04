@@ -91,6 +91,11 @@ export class BaseStatsOverlay extends Phaser.GameObjects.Container implements In
     this.active = false;
   }
 
+  /** @returns While it is shown, each base stat as its bar is labelled, and their total; otherwise nothing */
+  public getScreenText(): string[] {
+    return this.active ? [[...this.statsLabels, this.statsTotalLabel].map(label => label.text).join(" · ")] : [];
+  }
+
   toggleInfo(visible: boolean): void {
     if (visible) {
       this.setVisible(true);

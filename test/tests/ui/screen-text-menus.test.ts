@@ -216,8 +216,13 @@ describe("UI - menu screen text", () => {
       expect(drawn).toMatch(index < 4 ? new RegExp(`^Run ${index + 1} · `) : /^Empty$/);
       // A saved run's arrow says Right opens its details; an empty slot has none
       expect(drawn?.endsWith(" ›")).toBe(index < 4);
-      // The date and play time of a saved run follow beside the list
-      expect(game.scene.ui.getScreenText()?.details).toHaveLength(index < 4 ? 2 : 0);
+      // The date and play time of a saved run follow beside the list, then the party its icons show
+      const details = game.scene.ui.getScreenText()?.details ?? [];
+      if (index < 4) {
+        expect(details[2]).toMatch(/^Pikachu Lv\.? ?\d+$/);
+      } else {
+        expect(details).toEqual([]);
+      }
     };
     // Down to the bottom so the list scrolls, past it to wrap to the top, then Up past the top to wrap back
     const seen = pressAndCheck([...new Array(5).fill(Button.DOWN), Button.UP, Button.UP, Button.UP], check);

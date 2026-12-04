@@ -25,8 +25,10 @@ import {
 } from "#ui/starter-select-ui-utils";
 import { StatsContainer } from "#ui/stats-container";
 import { addBBCodeTextObject, addTextObject, getTextColor, updateCandyCountTextStyle } from "#ui/text";
+import { stripScreenTextFormatting } from "#ui/ui-handler";
 import { argbFromRgba, rgbHexToRgba } from "#utils/color-utils";
 import { getLocalizedSpriteKey, padInt, truncateString } from "#utils/common";
+import { getPokemonTypeLocaleKey } from "#utils/i18n";
 import { getStarterColors } from "#utils/pokemon-utils";
 import { toCamelCase, toTitleCase } from "#utils/strings";
 import i18next from "i18next";
@@ -96,6 +98,19 @@ export class StarterSummary extends Phaser.GameObjects.Container {
   private readonly pokemonPreferencesContainer: GameObjects.Container;
 
   private speciesId: StarterSpeciesId;
+
+  /** What the panel's icons show, for {@linkcode getScreenText}: the type icons, */
+  private shownTypes: PokemonType[] = [];
+  /** the shiny star's variant (`undefined` while it is hidden), */
+  private shownShinyVariant: Variant | undefined;
+  /** the Tera type icon's type, */
+  private shownTeraType: PokemonType | undefined;
+  /** the ability's gold colour, which marks a hidden ability, */
+  private shownHiddenAbility = false;
+  /** the lock or stop icon after the passive, */
+  private passiveIconText = "";
+  /** and the moves' type-coloured boxes */
+  private shownMoveTypes: PokemonType[] = [];
 
   constructor(x: number, y: number) {
     super(globalScene, x, y);
@@ -478,6 +493,7 @@ export class StarterSummary extends Phaser.GameObjects.Container {
   }
 
   protected setTypeIcons(type1: PokemonType, type2: PokemonType | null): void {
+    this.shownTypes = type2 === null ? [type1] : [type1, type2];
     this.type1Icon //
       .setVisible(true)
       .setFrame(PokemonType[type1].toLowerCase());
@@ -492,6 +508,7 @@ export class StarterSummary extends Phaser.GameObjects.Container {
   }
 
   private setShinyIcon(shiny = true, variant: Variant = 0): void {
+    this.shownShinyVariant = shiny ? variant : undefined;
     this.pokemonShinyIcon //
       .setFrame(getVariantIcon(variant))
       .setTint(getVariantTint(variant))
@@ -691,6 +708,7 @@ export class StarterSummary extends Phaser.GameObjects.Container {
     const ability = allAbilities[speciesOrForm.getAbility(abilityIndex)];
 
     const isHidden = abilityIndex === (species.ability2 ? 2 : 1);
+    this.shownHiddenAbility = isHidden;
     const textStyle = isHidden ? TextStyle.SUMMARY_GOLD : TextStyle.SUMMARY_ALT;
     this.pokemonAbilityText
       .setText(ability.name)
@@ -727,6 +745,7 @@ export class StarterSummary extends Phaser.GameObjects.Container {
       newTeraType = PokemonType.STELLAR;
     }
     this.teraIcon.setFrame(PokemonType[newTeraType].toLowerCase());
+    this.shownTeraType = newTeraType;
     this.teraIcon.setVisible(!this.statsMode && this.allowTera);
   }
 
@@ -799,6 +818,11 @@ export class StarterSummary extends Phaser.GameObjects.Container {
     this.pokemonPassiveLockedIcon
       .setVisible(!isUnlocked && !isFreshStartChallenge)
       .setPosition(iconPosition.x, iconPosition.y);
+    this.passiveIconText = isUnlocked
+      ? isEnabled
+        ? ""
+        : i18next.t("starterSelectUiHandler:disabled")
+      : i18next.t("starterSelectUiHandler:locked");
   }
 
   private updateSprite(
@@ -836,6 +860,7 @@ export class StarterSummary extends Phaser.GameObjects.Container {
   }
 
   public updateMoveset(starterMoveset: StarterMoveset, totalMoves: number): void {
+    this.shownMoveTypes = starterMoveset.slice(0, 4).map(moveId => allMoves[moveId].type);
     for (let m = 0; m < 4; m++) {
       const move = m < starterMoveset.length ? allMoves[starterMoveset[m]] : null;
       this.pokemonMoveBgs[m].setFrame(PokemonType[move ? move.type : PokemonType.UNKNOWN].toString().toLowerCase());
@@ -875,6 +900,93 @@ export class StarterSummary extends Phaser.GameObjects.Container {
     this.statsContainer.setVisible(false);
     this.pokemonSprite.setVisible(caught);
     this.teraIcon.setVisible(this.allowTera);
+  }
+
+  /**
+   * Describe the panel as the game shows it, a line for each part, with what its icons show as text: the number,
+   * name, gender and shiny star; the form; the types and Tera type; growth rate and luck; candies, caught and
+   * hatched counts; ability (hidden ones marked), passive (locked or disabled marked) and nature; the moves, each with
+   * the type its box is coloured by, and the egg moves; and the IVs while they are shown. A starter not caught yet
+   * shows only its number, its name once seen, and that it is uncaught.
+   */
+  public getScreenText(): string[] {
+    const shown = (obj: { visible: boolean }) => obj.visible !== false;
+    const text = (obj: { text: string }) => stripScreenTextFormatting(obj.text);
+    const typeName = (type: PokemonType) => i18next.t(getPokemonTypeLocaleKey(type));
+    const labelled = (label: Phaser.GameObjects.Text, value: string) => `${text(label)} ${value}`;
+    const lines: string[] = [];
+
+    const shiny =
+      this.shownShinyVariant !== undefined && shown(this.pokemonPreferencesContainer)
+        ? `★${this.shownShinyVariant + 1} ${i18next.t("common:shinyOnHover")}`
+        : "";
+    lines.push(
+      [text(this.pokemonNumberText), text(this.pokemonNameText), text(this.pokemonGenderText), shiny]
+        .filter(Boolean)
+        .join(" "),
+    );
+    if (shown(this.pokemonUncaughtText)) {
+      lines.push(text(this.pokemonUncaughtText));
+    }
+    if (!shown(this.pokemonPermanentInfoContainer)) {
+      return lines.filter(Boolean);
+    }
+    const preferences = shown(this.pokemonPreferencesContainer);
+    if (preferences && text(this.pokemonFormText)) {
+      lines.push(text(this.pokemonFormText));
+    }
+    const tera =
+      preferences && this.shownTeraType !== undefined && !this.statsMode && this.allowTera
+        ? `${i18next.t("starterSelectUiHandler:cycleTera").replace(/^:\s*/, "")} ${typeName(this.shownTeraType)}`
+        : "";
+    lines.push([this.shownTypes.map(typeName).join(" / "), tera].filter(Boolean).join(" · "));
+    lines.push(
+      [
+        `${text(this.pokemonGrowthRateLabelText)} ${text(this.pokemonGrowthRateText)}`,
+        shown(this.pokemonLuckText) ? labelled(this.pokemonLuckLabelText, text(this.pokemonLuckText)) : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    );
+    if (shown(this.pokemonCaughtHatchedContainer)) {
+      lines.push(
+        [
+          `${i18next.t("filterBar:sortByCandies")} ${text(this.pokemonCandyCountText)}`,
+          `${i18next.t("gameStatsUiHandler:pokemonCaught")} ${text(this.pokemonCaughtCountText)}`,
+          `${i18next.t("gameStatsUiHandler:eggsHatched")} ${text(this.pokemonHatchedCountText)}`,
+        ].join(" · "),
+      );
+    }
+    if (preferences) {
+      const hidden = this.shownHiddenAbility;
+      lines.push(
+        labelled(
+          this.pokemonAbilityLabelText,
+          `${text(this.pokemonAbilityText)}${hidden ? ` (${i18next.t("filterBar:hiddenAbility")})` : ""}`,
+        ),
+      );
+      if (shown(this.pokemonPassiveText)) {
+        const mark = this.passiveIconText ? ` (${this.passiveIconText})` : "";
+        lines.push(labelled(this.pokemonPassiveLabelText, `${text(this.pokemonPassiveText)}${mark}`));
+      }
+      lines.push(labelled(this.pokemonNatureLabelText, text(this.pokemonNatureText)));
+    }
+    const moves = this.pokemonMoveContainers.flatMap((container, m) =>
+      shown(container) && this.shownMoveTypes[m] !== undefined
+        ? [`${text(this.pokemonMoveLabels[m])} (${typeName(this.shownMoveTypes[m])})`]
+        : [],
+    );
+    if (moves.length > 0) {
+      const more = shown(this.pokemonAdditionalMoveCountLabel) ? ` ${text(this.pokemonAdditionalMoveCountLabel)}` : "";
+      lines.push(`${moves.join(" · ")}${more}`);
+    }
+    if (shown(this.pokemonEggMovesContainer) && shown(this.eggMovesLabel)) {
+      lines.push(`${text(this.eggMovesLabel)}: ${this.pokemonEggMoveLabels.map(text).join(" · ")}`);
+    }
+    if (this.statsMode && shown(this.statsContainer)) {
+      lines.push(this.statsContainer.getScreenText());
+    }
+    return lines.filter(Boolean);
   }
 
   /** Truncate the Pokémon name so it won't overlap into the starters. */

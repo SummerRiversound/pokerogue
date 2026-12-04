@@ -2,6 +2,7 @@ import { globalScene } from "#app/global-scene";
 import { getStatKey, PERMANENT_STATS } from "#enums/stat";
 import { TextStyle } from "#enums/text-style";
 import { addBBCodeTextObject, addTextObject, getTextColor } from "#ui/text";
+import { stripScreenTextFormatting } from "#ui/ui-handler";
 import i18next from "i18next";
 import Phaser from "phaser";
 import type BBCodeText from "phaser4-rex-plugins/plugins/gameobjects/tagtext/bbcodetext/BBCodeText";
@@ -109,6 +110,16 @@ export class StatsContainer extends Phaser.GameObjects.Container {
       this.add(statLabel);
       this.add(this.ivStatValueTexts[s]);
     }
+  }
+
+  /**
+   * @returns Each stat's IV as the hexagon labels it, `label value` in stat order, with the gain over the old IVs
+   * where the container shows one
+   */
+  public getScreenText(): string {
+    return PERMANENT_STATS.map(
+      s => `${i18next.t(getStatKey(s))} ${stripScreenTextFormatting(this.ivStatValueTexts[s].text)}`,
+    ).join(" · ");
   }
 
   public updateIvs(ivs: number[] | null, originalIvs?: number[]): void {

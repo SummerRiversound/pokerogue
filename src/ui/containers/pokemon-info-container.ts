@@ -8,6 +8,7 @@ import type { Pokemon } from "#field/pokemon";
 import { getVariantTint } from "#sprites/variant";
 import type { DexEntry, StarterDataEntry } from "#types/save-data";
 import { addBBCodeTextObject, addTextObject, getTextColor } from "#ui/text";
+import { stripScreenTextFormatting } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { playTween } from "#utils/anim-utils";
 import { fixedInt, getShinyDescriptor } from "#utils/common";
@@ -81,6 +82,15 @@ export class PokemonInfoContainer extends Phaser.GameObjects.Container {
   private movesContainerInitialX: number;
 
   public statsContainer: StatsContainer;
+
+  /** What colours and icons show, for {@linkcode getScreenText}: the labels drawn blue, as new to the Pokédex, */
+  private readonly newLabels = new Set<Phaser.GameObjects.Text>();
+  /** whether the ability is gold, as a hidden one, */
+  private hiddenAbility = false;
+  /** the shiny star, as its tooltip names it (`""` while hidden), */
+  private shinyText = "";
+  /** and whether the moves slid into view */
+  private movesShown = false;
 
   constructor(x = 372, y = 66) {
     super(globalScene, x, y);
@@ -296,6 +306,7 @@ export class PokemonInfoContainer extends Phaser.GameObjects.Container {
         this.pokemonFormText.setVisible(true);
         const newForm = BigInt(1 << pokemon.formIndex) * DexAttr.DEFAULT_FORM;
 
+        this.markNew(this.pokemonFormLabelText, (newForm & caughtAttr) === BigInt(0));
         if ((newForm & caughtAttr) === BigInt(0)) {
           this.pokemonFormLabelText.setColor(getTextColor(TextStyle.SUMMARY_BLUE, false));
           this.pokemonFormLabelText.setShadowColor(getTextColor(TextStyle.SUMMARY_BLUE, true));
@@ -325,6 +336,7 @@ export class PokemonInfoContainer extends Phaser.GameObjects.Container {
         this.pokemonFormText.disableInteractive();
       }
 
+      this.hiddenAbility = pokemon.abilityIndex === 2;
       const abilityTextStyle = pokemon.abilityIndex === 2 ? TextStyle.MONEY : TextStyle.WINDOW;
       this.pokemonAbilityText.setText(pokemon.getAbility(true).name);
       this.pokemonAbilityText.setColor(getTextColor(abilityTextStyle, false));
@@ -332,6 +344,7 @@ export class PokemonInfoContainer extends Phaser.GameObjects.Container {
 
       // Check if the player owns ability for the root form
       const playerOwnsThisAbility = pokemon.checkIfPlayerHasAbilityOfStarter(starterEntry.abilityAttr);
+      this.markNew(this.pokemonAbilityLabelText, !playerOwnsThisAbility);
 
       if (playerOwnsThisAbility) {
         this.pokemonAbilityLabelText.setColor(getTextColor(TextStyle.WINDOW, false));
@@ -345,6 +358,7 @@ export class PokemonInfoContainer extends Phaser.GameObjects.Container {
 
       const dexNatures = dexEntry.natureAttr;
       const newNature = 1 << (pokemon.nature + 1);
+      this.markNew(this.pokemonNatureLabelText, !(dexNatures & newNature));
 
       if (dexNatures & newNature) {
         this.pokemonNatureLabelText.setColor(getTextColor(TextStyle.WINDOW, false));
@@ -361,15 +375,16 @@ export class PokemonInfoContainer extends Phaser.GameObjects.Container {
       this.pokemonShinyIcon.setTexture(`shiny_star${doubleShiny ? "_1" : ""}`);
       this.pokemonShinyIcon.setVisible(pokemon.isShiny());
       this.pokemonShinyIcon.setTint(getVariantTint(baseVariant));
-      if (this.pokemonShinyIcon.visible) {
-        let shinyDescriptor = "";
-        if (doubleShiny || baseVariant) {
-          shinyDescriptor = " (" + getShinyDescriptor(baseVariant);
-          if (doubleShiny) {
-            shinyDescriptor += "/" + getShinyDescriptor(pokemon.fusionVariant);
-          }
-          shinyDescriptor += ")";
+      let shinyDescriptor = "";
+      if (doubleShiny || baseVariant) {
+        shinyDescriptor = " (" + getShinyDescriptor(baseVariant);
+        if (doubleShiny) {
+          shinyDescriptor += "/" + getShinyDescriptor(pokemon.fusionVariant);
         }
+        shinyDescriptor += ")";
+      }
+      this.shinyText = pokemon.isShiny() ? i18next.t("common:shinyOnHover") + shinyDescriptor : "";
+      if (this.pokemonShinyIcon.visible) {
         this.pokemonShinyIcon
           .on("pointerover", () =>
             globalScene.ui.showTooltip("", i18next.t("common:shinyOnHover") + shinyDescriptor, true),
@@ -421,6 +436,7 @@ export class PokemonInfoContainer extends Phaser.GameObjects.Container {
           },
         });
 
+        this.movesShown = showMoves;
         if (showMoves) {
           globalScene.tweens.add({
             delay: fixedInt(Math.floor(325 / speedMultiplier)),
@@ -443,6 +459,63 @@ export class PokemonInfoContainer extends Phaser.GameObjects.Container {
       this.setVisible(true);
       globalScene.hideEnemyModifierBar();
     });
+  }
+
+  /** Note whether a label is drawn blue, as the game marks what is new to the Pokédex */
+  private markNew(label: Phaser.GameObjects.Text, isNew: boolean): void {
+    if (isNew) {
+      this.newLabels.add(label);
+    } else {
+      this.newLabels.delete(label);
+    }
+  }
+
+  /**
+   * Describe the box as text, a line for each part: the gender and shiny star (see {@linkcode describeBadges}), the
+   * form, ability (a hidden one marked) and nature (each marked `(+)` when the game draws its label blue, as new to the
+   * Pokédex), the moves while they are slid into view, and the IVs
+   */
+  public getScreenText(): string[] {
+    return [this.describeBadges(), ...this.describeLines()].filter(Boolean);
+  }
+
+  /**
+   * @returns The gender and shiny star, each with the `(+)` the game shows when it is new to the Pokédex, the star
+   * named as its tooltip names it
+   */
+  protected describeBadges(): string {
+    return [
+      this.shownText(this.pokemonGenderText),
+      this.shownText(this.pokemonGenderNewText),
+      this.shinyText,
+      this.shinyText && this.shownText(this.pokemonShinyNewIcon),
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+
+  /** @returns The box's lines after the gender and shiny star (see {@linkcode getScreenText}) */
+  protected describeLines(): string[] {
+    const shown = (obj: { visible: boolean }) => obj.visible !== false;
+    const labelled = (label: Phaser.GameObjects.Text, value: string) =>
+      value && `${this.shownText(label)}${this.newLabels.has(label) ? " (+)" : ""} ${value}`;
+    const ability = this.shownText(this.pokemonAbilityText);
+    const hidden = this.hiddenAbility ? ` (${i18next.t("filterBar:hiddenAbility")})` : "";
+    const moves = this.pokemonMoveLabels
+      .filter((_, m) => shown(this.pokemonMovesContainers[m]))
+      .map(label => this.shownText(label));
+    return [
+      labelled(this.pokemonFormLabelText, this.shownText(this.pokemonFormText)),
+      labelled(this.pokemonAbilityLabelText, ability && `${ability}${hidden}`),
+      labelled(this.pokemonNatureLabelText, this.shownText(this.pokemonNatureText)),
+      this.movesShown && shown(this.pokemonMovesContainer) ? moves.join(" · ") : "",
+      shown(this.statsContainer) ? this.statsContainer.getScreenText() : "",
+    ].filter(Boolean);
+  }
+
+  /** @returns A text's text without formatting, or `""` while it is hidden */
+  protected shownText(text: { visible: boolean; text: string }): string {
+    return text.visible === false ? "" : stripScreenTextFormatting(text.text);
   }
 
   changeToEggSummaryLayout() {
