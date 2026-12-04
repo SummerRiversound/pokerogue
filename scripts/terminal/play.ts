@@ -44,9 +44,18 @@ import { dirname, join } from "node:path";
 import i18next from "i18next";
 import Phaser from "phaser";
 import BBCodeText from "phaser4-rex-plugins/plugins/bbcodetext";
-import { describeEffects, describeField, describeSideItems } from "./field";
+import { describeEffects, describeField, describeSideItems, widestStatus } from "./field";
 import { arrowsByPosition, arrowToward, findOption, groupAround, keysFor } from "./find-option";
-import { type Frame, LOOKS, type LookName, type OptionHit, renderLook, renderLookWithHits, stripAnsi } from "./looks";
+import {
+  type Frame,
+  LOOKS,
+  type LookName,
+  type OptionHit,
+  onScreen,
+  renderLook,
+  renderLookWithHits,
+  stripAnsi,
+} from "./looks";
 import { addMissingSetters, measureFramelessSprites } from "./stand-ins";
 import { createTimedTweens } from "./timed-tweens";
 
@@ -449,7 +458,9 @@ const buildFrame = (): Frame => {
   return {
     status: battle ? [`${i18next.t("menu:wave")} ${battle.waveIndex}`, `₽${scene.money.toLocaleString()}`] : [],
     field: describeField(scene),
-    ...(battle ? { effects: describeEffects(scene), sideItems: describeSideItems(scene) } : {}),
+    ...(battle
+      ? { effects: describeEffects(scene), sideItems: describeSideItems(scene), statusWidth: widestStatus() }
+      : {}),
     log: moveToPrompt ? log.slice(-7, -1) : log.slice(-6),
     ...(message ? { prompt: screen?.typed ?? message } : {}),
     options: screen?.options ?? [],
@@ -644,14 +655,6 @@ let infoShown = false;
 /** The screens where the stats key goes to the filters instead of showing more */
 const FILTER_MODES = [UiMode.STARTER_SELECT, UiMode.POKEDEX, UiMode.POKEDEX_PAGE];
 
-/**
- * A frame drawn over the one before without clearing the screen first, so it never flickers: each line overwrites its
- * row and clears what is left of it, and the rows below the frame are cleared. Terminals that support it show the
- * frame all at once (synchronized output); others ignore the codes.
- */
-const onScreen = (frame: string): string =>
-  `\u001b[?2026h\u001b[H${frame.split("\n").join("\u001b[K\n")}\u001b[K\u001b[J\u001b[?2026l`;
-
 const scriptPath = process.env.POKEROGUE_TERM_INPUT;
 let last = "";
 let lastMode = ui.mode;
@@ -690,7 +693,9 @@ const draw = () => {
   if (frame !== last) {
     last = frame;
     process.stdout.write(
-      process.stdout.isTTY ? onScreen(frame) : `\n---------- ${(performance.now() / 1000).toFixed(2)}s\n${frame}\n`,
+      process.stdout.isTTY
+        ? onScreen(frame, screenWidth())
+        : `\n---------- ${(performance.now() / 1000).toFixed(2)}s\n${frame}\n`,
     );
   }
 };

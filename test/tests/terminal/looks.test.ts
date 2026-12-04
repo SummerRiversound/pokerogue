@@ -4,6 +4,7 @@ import {
   type Frame,
   LOOKS,
   type LookLabels,
+  onScreen,
   renderLook,
   renderLookWithHits,
   stripAnsi,
@@ -560,7 +561,7 @@ describe("Terminal client - screen looks", () => {
     expect(text).not.toContain("▶");
   });
 
-  it("classic keeps the message box one width whatever menu sits beside it, each box as tall as its rows", () => {
+  it("classic keeps the message box one width whatever menu sits beside it, both boxes one height", () => {
     const commands = { ...frame, details: [], groups: [{ count: 4, columns: 2 }] };
     const { groups: _, ...list } = frame;
     const balls = { ...list, details: [], options: ["몬스터볼 ×5", "슈퍼볼 ×0", "하이퍼볼 ×0", "취소"] };
@@ -570,13 +571,16 @@ describe("Terminal client - screen looks", () => {
         .find(line => line.includes("╗╔"))
         ?.indexOf("╗");
     expect(messageBox(commands)).toBe(messageBox(balls));
-    // The command menu's two rows, with no empty row under them
+    // Three message rows beside the command menu's two: both boxes close on one line, as the game draws them
     const lines = stripAnsi(
       renderLook("classic", { ...commands, log: ["가랏! 이상해씨!", "앗! 야생 구구가 튀어나왔다!"] }, labels, 120),
     ).split("\n");
     const top = lines.findIndex(line => line.includes("╗╔"));
-    // The menu's box closes under its two rows, while the message box goes on to its third
-    expect(lines[top + 3]).toMatch(/║╚═+╝$/);
+    expect(lines[top + 4]).toMatch(/^╚═+╝╚═+╝$/);
+    // And beside one message row, the menu's two rows set the height
+    const short = stripAnsi(renderLook("classic", { ...commands, log: [] }, labels, 120)).split("\n");
+    const shortTop = short.findIndex(line => line.includes("╗╔"));
+    expect(short[shortTop + 3]).toMatch(/^╚═+╝╚═+╝$/);
   });
 
   it("classic draws no empty message box beside a menu when there is no message", () => {
@@ -586,5 +590,83 @@ describe("Terminal client - screen looks", () => {
     expect(text).toContain("포켓몬");
     expect(text).not.toMatch(/╗╔/);
     expect(text.match(/╔/g)).toHaveLength(1);
+  });
+
+  it("clears after a line only when it is narrower than the terminal, so a right border at the last column stays", () => {
+    const drawn = onScreen(["┌────┐", "│abcd│", "short", "└────┘"].join("\n"), 6);
+    const start = "\u001b[?2026h\u001b[H";
+    expect(drawn.startsWith(start)).toBe(true);
+    const rows = drawn.slice(start.length).split("\n");
+    expect(rows.slice(0, 2)).toEqual(["┌────┐", "│abcd│"]);
+    expect(rows[2]).toBe("short\u001b[K");
+    // The rows under the frame are cleared, and the frame shown at once
+    expect(rows[3]).toBe("└────┘\u001b[J\u001b[?2026l");
+    // Colour codes take no columns
+    expect(onScreen("\u001b[1mabcd\u001b[0m", 4)).not.toContain("\u001b[K");
+  });
+
+  it("panels keeps the battle/log divider in one place as statuses come, items pile up and Pokémon faint", () => {
+    const battle: Frame = {
+      ...frame,
+      statusWidth: 4,
+      field: [
+        { foe: true, name: "구구", level: 3, hp: 6, maxHp: 14, types: ["노말", "비행"] },
+        { foe: false, name: "이상해씨", level: 6, hp: 19, maxHp: 22, exp: 0.4, types: ["풀", "독"] },
+      ],
+      sideItems: { foe: [], you: ["크리티컬커터"] },
+    };
+    const poisoned = {
+      ...battle,
+      field: [
+        battle.field[0],
+        { ...battle.field[1], status: "독", stages: ["공격 -2", "방어 +1", "특공 +2", "특방 -1"] },
+      ],
+    };
+    const piledUp = {
+      ...battle,
+      field: [{ ...battle.field[0], items: ["먹다남은음식", "자석", "기합의띠", "은빛가루", "숯", "신비의물방울"] }],
+      sideItems: { foe: [], you: ["크리티컬커터", "부적금화", "경험치부적", "행운의알", "만능우산", "기합의띠"] },
+    };
+    for (const width of [120, 160]) {
+      const divider = (shown: Frame) => {
+        const lines = stripAnsi(renderLook("panels", shown, labels, width)).split("\n");
+        const top = lines.find(line => line.includes("┬")) ?? "";
+        for (const line of lines) {
+          expect(displayWidth(line)).toBeLessThanOrEqual(width);
+        }
+        return displayWidth(top.slice(0, top.indexOf("┬")));
+      };
+      const at = divider(battle);
+      expect(at).toBeGreaterThan(0);
+      expect(divider(poisoned)).toBe(at);
+      expect(divider(piledUp)).toBe(at);
+    }
+  });
+
+  for (const look of LOOKS) {
+    it(`${look} draws a side's items under its Pokémon after the side's name, not as a Pokémon of their own`, () => {
+      const battle = { ...frame, sideItems: { foe: [], you: ["크리티컬커터"] } };
+      const lines = stripAnsi(renderLook(look, battle, labels, 120)).split("\n");
+      const itemLine = lines.find(line => line.includes("크리티컬커터")) ?? "";
+      expect(itemLine).toMatch(/나: 크리티컬커터/);
+      expect(lines.findIndex(line => line.includes("크리티컬커터"))).toBeGreaterThan(
+        lines.findIndex(line => line.includes("이상해씨")),
+      );
+    });
+  }
+
+  it("classic lines the foes' info boxes up at one left edge", () => {
+    const doubles: Frame = {
+      ...frame,
+      field: [
+        { foe: true, name: "쌔비냥", gender: "♀", level: 3, hp: 9, maxHp: 9, types: ["악"] },
+        { foe: true, name: "쌔비냥", gender: "♂", level: 12, hp: 8, maxHp: 8, types: ["악"], status: "마비" },
+        frame.field[1],
+      ],
+    };
+    const lines = stripAnsi(renderLook("classic", doubles, labels, 160)).split("\n");
+    const starts = lines.filter(line => line.includes("쌔비냥")).map(line => line.search(/\S/));
+    expect(starts).toHaveLength(2);
+    expect(starts[0]).toBe(starts[1]);
   });
 });

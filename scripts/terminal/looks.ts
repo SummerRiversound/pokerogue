@@ -60,6 +60,8 @@ export interface Frame {
   effects?: string[];
   /** Each side's items that belong to no one Pokémon (charms, lures), as the modifier bars show them */
   sideItems?: { you: string[]; foe: string[] };
+  /** How wide the widest status name is, so the field keeps room for one before any Pokémon has it */
+  statusWidth?: number;
   /** Recent messages, oldest first */
   log: string[];
   /** What the message box shows, as far as it is typed out, or the question the options answer */
@@ -193,60 +195,119 @@ const genderColours = (text: string) =>
 /** A Pokémon's types joined as one word, `풀·독` */
 const typesText = (row: FieldRow) => (row.types ?? []).join("·");
 
-/** How wide the field's columns are: the longest name and the longest types, within limits */
+/**
+ * How wide the field's columns are: the longest name and the longest types, within limits, and never narrower than
+ * most names (six Korean syllables and a gender) and two types take, so a Pokémon coming or going rarely moves them
+ */
 const fieldColumns = (field: FieldRow[]) => ({
-  name: Math.min(16, Math.max(...field.map(row => displayWidth(nameText(row))), 4)),
-  types: Math.min(14, Math.max(...field.map(row => displayWidth(typesText(row))), 0)),
+  name: Math.min(16, Math.max(...field.map(row => displayWidth(nameText(row))), 13)),
+  types: Math.min(14, Math.max(...field.map(row => displayWidth(typesText(row))), 13)),
 });
+
+/**
+ * The widest a Pokémon's line can be in this battle: its columns and every part a line can have (HP numbers, a status,
+ * the EXP bar, a boss's segments), so what sits beside the field stays put as statuses come and Pokémon faint
+ */
+const fieldReach = (frame: Frame, columns: { name: number; types: number }): number => {
+  const segments = Math.max(0, ...frame.field.map(row => (row.segments ?? 1) - 1));
+  const status = Math.max(frame.statusWidth ?? 0, ...frame.field.map(row => displayWidth(row.status ?? "")));
+  // side and mark, name, level, types, HP bar, numbers, status, EXP
+  return 5 + columns.name + 7 + 1 + columns.types + 2 + 10 + segments + 8 + (status > 0 ? status + 1 : 0) + 11;
+};
+
+/** Lay styled parts out on lines of at most `width` columns, with `sep` between parts on one line */
+function packParts(parts: string[], sep: string, width: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const part of parts) {
+    const joined = line ? `${line}${sep}${part}` : part;
+    if (line && displayWidth(joined) > width) {
+      lines.push(line);
+      line = part;
+    } else {
+      line = joined;
+    }
+  }
+  return line ? [...lines, line] : lines;
+}
 
 /**
  * A Pokémon's line on the field (side, name, level, types, HP, status), and under it, when it has any, its stat
  * stages (raised in green, lowered in red) and held items
  */
-const fieldLines = (row: FieldRow, labels: LookLabels, columns: { name: number; types: number }): string[] => {
+const fieldLines = (
+  row: FieldRow,
+  labels: LookLabels,
+  columns: { name: number; types: number },
+  width: number,
+): string[] => {
   const { bar, numbers } = hpBar(row);
   const side = dim(fitPlain(row.foe ? labels.foe : labels.you, 4));
   const status = row.status ? ` ${style("35", row.status)}` : "";
   const types = columns.types > 0 ? ` ${accent(fitPlain(typesText(row), columns.types))}` : "";
   const level = fitPlain(`Lv.${row.level}`, 6);
   const exp = row.exp === undefined ? "" : `  ${expBar(row.exp)}`;
-  const extras = extraText(row);
-  const moves = movesText(row, labels);
   return [
     `${side}${targetMark(row)}${nameStyle(row)(genderColours(fitPlain(nameText(row), columns.name)))} ${level}${types}  ${bar}${numbers ? ` ${fitStyled(numbers, 7)}` : ""}${status}${exp}`,
-    ...(extras ? [`     ${extras}`] : []),
-    ...(moves ? [`     ${moves}`] : []),
+    // Under it, indented past the side, wrapped to the field's width
+    ...[...extraLines(row, width - 5), ...moveLines(row, labels, width - 5)].map(line => `     ${line}`),
   ];
 };
+
+/**
+ * The field as the game lays it out, each side's Pokémon (foes first) followed by that side's items that belong to no
+ * one Pokémon, indented as a Pokémon's own items are, then the arena's effects; every line within `width`
+ */
+const fieldBlock = (frame: Frame, labels: LookLabels, columns: { name: number; types: number }, width: number) => [
+  ...[true, false].flatMap(foe => [
+    ...frame.field.filter(row => row.foe === foe).flatMap(row => fieldLines(row, labels, columns, width)),
+    ...sideItemLines(frame, labels, foe, width - 5).map(line => `     ${line}`),
+  ]),
+  ...effectLines(frame, width),
+];
 
 /** ▶ before the name of the target being chosen, where the game flashes it; a space otherwise */
 const targetMark = (row: FieldRow) => (row.targeted ? accent("▶") : " ");
 /** The name in bold, highlighted as the chosen row is while it is the target being chosen */
 const nameStyle = (row: FieldRow) => (row.targeted ? selected : bold);
 
-/** A foe's moves seen so far, after the label that heads them, or "" when none is seen yet */
-const movesText = (row: FieldRow, labels: LookLabels): string =>
-  row.moves?.length ? `${dim(`${labels.moves ?? "Moves"}:`)} ${row.moves.join(dim(" · "))}` : "";
-
-/** Each side's items that belong to no one Pokémon, a line per side that has any */
-const sideItemLines = (frame: Frame, labels: LookLabels): string[] =>
-  (["foe", "you"] as const).flatMap(side => {
-    const items = frame.sideItems?.[side] ?? [];
-    return items.length > 0 ? [`${dim(fitPlain(labels[side], 4))} ${dim(items.join(", "))}`] : [];
-  });
-
-/** A Pokémon's stat stages and held items on one line, or "" when it has neither */
-const extraText = (row: FieldRow): string => {
-  const stages = (row.stages ?? []).map(stage => style(/ -\d+$/.test(stage) ? "31" : "32", stage)).join(" ");
-  const items = (row.items ?? []).join(", ");
-  return [stages, items && dim(items)].filter(Boolean).join("  ");
+/** A foe's moves seen so far, after the label that heads them, wrapped to `width`; none when none is seen yet */
+const moveLines = (row: FieldRow, labels: LookLabels, width: number): string[] => {
+  const [first, ...rest] = row.moves ?? [];
+  return first === undefined
+    ? []
+    : packParts([`${dim(`${labels.moves ?? "Moves"}:`)} ${first}`, ...rest], dim(" · "), width);
 };
 
-/** The arena flyout's lines: each side's heading, then its effects */
-const effectLines = (frame: Frame): string[] =>
-  (frame.effects ?? []).map(line => {
-    const [, heading, effects] = /^([^:]+): (.*)$/.exec(line) ?? [undefined, "", line];
-    return heading ? `${style("33", `${heading}:`)} ${effects}` : effects;
+/** A comma after every item but the last, so items wrapped onto lines still read as a list */
+const listParts = (items: string[]) => items.map((item, i) => dim(i < items.length - 1 ? `${item},` : item));
+
+/**
+ * One side's items that belong to no one Pokémon, wrapped to `width`, after the side's name and a colon, so they read
+ * as the side's and not as the Pokémon's above them
+ */
+const sideItemLines = (frame: Frame, labels: LookLabels, foe: boolean, width: number): string[] => {
+  const [first, ...rest] = listParts(frame.sideItems?.[foe ? "foe" : "you"] ?? []);
+  return first === undefined
+    ? []
+    : packParts([`${dim(`${labels[foe ? "foe" : "you"]}:`)} ${first}`, ...rest], " ", width);
+};
+
+/** A Pokémon's stat stages and held items, wrapped to `width`; none when it has neither */
+const extraLines = (row: FieldRow, width: number): string[] => {
+  const stages = (row.stages ?? []).map(stage => style(/ -\d+$/.test(stage) ? "31" : "32", stage));
+  // Items set two spaces apart from the stages before them
+  const items = listParts(row.items ?? []).map((item, i) => (i === 0 && stages.length > 0 ? ` ${item}` : item));
+  return packParts([...stages, ...items], " ", width).map(line => line.replace(/^ /, ""));
+};
+
+/** The arena flyout's lines, wrapped to `width`: each side's heading, then its effects */
+const effectLines = (frame: Frame, width: number): string[] =>
+  (frame.effects ?? []).flatMap(line => {
+    const [, heading] = /^([^:]+): /.exec(line) ?? [];
+    return wrapPlain(line, width).map((part, i) =>
+      i === 0 && heading ? `${style("33", `${heading}:`)}${part.slice(heading.length + 1)}` : part,
+    );
   });
 
 /** The screen's details, each wrapped to `width`, so a long one (a move's description) is never cut */
@@ -583,14 +644,12 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
    * own, from its row `from` on (a rule across the section starts the columns there; from the top by default)
    */
   const sections: [string | undefined, string[], ({ at: number; title: string; from?: number } | undefined)?][] = [];
-  const fieldRows = [
-    ...frame.field.flatMap(row => fieldLines(row, labels, columns)),
-    ...sideItemLines(frame, labels),
-    ...effectLines(frame),
-  ].map(dimmed);
-  // From 120 columns the log sits beside the battle, where the field leaves the width empty, and shows more of itself
-  const fieldWidth = Math.max(...fieldRows.map(displayWidth), 0);
-  if (fieldRows.length > 0 && frame.log.length > 0 && width >= 120 && fieldWidth <= (inner - 2) * 0.6) {
+  // From 120 columns the log sits beside the battle, where the field leaves the width empty, and shows more of itself.
+  // The battle is as wide as its widest line can get, so the divider stays put while the battle goes on
+  const fieldWidth = fieldReach(frame, columns);
+  const logBeside = frame.log.length > 0 && width >= 120 && inner - 2 - fieldWidth - 3 >= 30;
+  const fieldRows = fieldBlock(frame, labels, columns, logBeside ? fieldWidth : inner - 2).map(dimmed);
+  if (fieldRows.length > 0 && logBeside) {
     const logWidth = inner - 2 - fieldWidth - 3;
     const height = Math.max(fieldRows.length, 4);
     // The newest message at the bottom, next to where the choices start
@@ -694,14 +753,7 @@ function minimal(frame: Frame, labels: LookLabels, width: number): string {
   const dimmed = behind(frame);
   const lines = [dimmed(topLine(bold(accent(labels.title)), frame, width)), ""];
   if (frame.field.length > 0) {
-    lines.push(
-      ...[
-        ...frame.field.flatMap(row => fieldLines(row, labels, columns)),
-        ...sideItemLines(frame, labels),
-        ...effectLines(frame),
-      ].map(line => dimmed(`  ${line}`)),
-      "",
-    );
+    lines.push(...[...fieldBlock(frame, labels, columns, width - 2)].map(line => dimmed(`  ${line}`)), "");
   }
   if (frame.log.length > 0) {
     lines.push(...logLines(frame.log, 4, width - 2).map(line => dimmed(`  ${line}`)), "");
@@ -740,22 +792,42 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
   const inner = width - 2;
   const dimmed = behind(frame);
   const lines: string[] = [];
-  for (const row of frame.field) {
-    const { bar, numbers } = hpBar(row);
-    const types = row.types?.length ? ` ${accent(typesText(row))}` : "";
-    const nameLine = `${nameStyle(row)(genderColours(nameText(row)))} ${dim(`Lv.${row.level}`)}${types}${row.status ? ` ${style("35", row.status)}` : ""}`;
-    const hpLine = `${dim("HP")} ${bar}${numbers ? ` ${numbers}` : ""}${row.exp === undefined ? "" : `  ${expBar(row.exp)}`}`;
-    const extras = [extraText(row), movesText(row, labels)].filter(Boolean);
-    // Foes stand on the right, as on the game's field, their info box as wide as its widest line
-    const boxWidth = Math.max(...[nameLine, hpLine, ...extras].map(displayWidth));
-    const indent = row.foe ? " ".repeat(Math.max(2, width - 2 - boxWidth)) : "  ";
-    lines.push(
-      dimmed(indent.slice(0, -1) + targetMark(row) + nameLine),
-      dimmed(indent + hpLine),
-      ...extras.map(extra => dimmed(indent + extra)),
+  // Foes stand on the right, as on the game's field, their info boxes lined up at the widest one's left edge
+  for (const foe of [true, false]) {
+    const room = width - 4;
+    const boxes = frame.field
+      .filter(row => row.foe === foe)
+      .map(row => {
+        const { bar, numbers } = hpBar(row);
+        const types = row.types?.length ? ` ${accent(typesText(row))}` : "";
+        const status = row.status ? ` ${style("35", row.status)}` : "";
+        const exp = row.exp === undefined ? "" : `  ${expBar(row.exp)}`;
+        return {
+          row,
+          nameLine: `${nameStyle(row)(genderColours(nameText(row)))} ${dim(`Lv.${row.level}`)}${types}${status}`,
+          hpLine: `${dim("HP")} ${bar}${numbers ? ` ${numbers}` : ""}${exp}`,
+          extras: [...extraLines(row, room), ...moveLines(row, labels, room)],
+        };
+      });
+    const items = sideItemLines(frame, labels, foe, room);
+    if (boxes.length + items.length === 0) {
+      continue;
+    }
+    const boxWidth = Math.max(
+      ...boxes.flatMap(({ nameLine, hpLine, extras }) => [nameLine, hpLine, ...extras]).map(displayWidth),
+      ...items.map(displayWidth),
     );
+    const indent = foe ? " ".repeat(Math.max(2, width - 2 - boxWidth)) : "  ";
+    for (const { row, nameLine, hpLine, extras } of boxes) {
+      lines.push(
+        dimmed(indent.slice(0, -1) + targetMark(row) + nameLine),
+        dimmed(indent + hpLine),
+        ...extras.map(extra => dimmed(indent + extra)),
+      );
+    }
+    lines.push(...items.map(item => dimmed(indent + item)));
   }
-  lines.push(...[...sideItemLines(frame, labels), ...effectLines(frame)].map(line => dimmed(` ${line}`)));
+  lines.push(...effectLines(frame, width - 1).map(line => dimmed(` ${line}`)));
   lines.push(dim(` ${[labels.title, ...frame.status].join(" · ")}`));
 
   /** A double-line box; `splitAt` puts ╤ and ╧ on its edges where a divider inside it runs, that many columns in */
@@ -797,9 +869,12 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
     lines.push(` ${plate(frame.nameplate)}`);
   }
   if (beside) {
-    // Each box as tall as its own rows, their tops level; with no message, the menu alone, where it sits
-    const left = messages.length > 0 ? box(messages, messageInner) : [];
-    const right = box(menu.map(dimmed), menuInner);
+    // The two boxes as tall as the taller one's rows, their edges level as the game draws them; with no message, the
+    // menu alone, where it sits
+    const height = messages.length > 0 ? Math.max(messages.length, menu.length) : menu.length;
+    const tall = (rows: string[]) => [...rows, ...new Array(height - rows.length).fill("")];
+    const left = messages.length > 0 ? box(tall(messages), messageInner) : [];
+    const right = box(tall(menu.map(dimmed)), menuInner);
     const blank = " ".repeat(messageInner + 2);
     lines.push(
       ...Array.from({ length: Math.max(left.length, right.length) }, (_, i) => (left[i] ?? blank) + (right[i] ?? "")),
@@ -832,6 +907,19 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
   lines.push(footerLine(frame.footer, width));
   return lines.map(line => fitStyled(line, width).trimEnd()).join("\n");
 }
+
+/**
+ * A frame drawn over the one before without clearing the screen first, so it never flickers: each line overwrites its
+ * row, a line narrower than the terminal clears what is left of its row, and the rows below the frame are cleared.
+ * A line as wide as the terminal gets no clear after it: there the cursor waits on the last column, and xterm and the
+ * terminals like it clear that column too, a box's right border with it. Terminals that support it show the frame all
+ * at once (synchronized output); others ignore the codes.
+ */
+export const onScreen = (frame: string, width: number): string =>
+  `${ESC}?2026h${ESC}H${frame
+    .split("\n")
+    .map(line => (displayWidth(line) < width ? `${line}${ESC}K` : line))
+    .join("\n")}${ESC}J${ESC}?2026l`;
 
 /** Where an option was drawn: its line and the columns it takes, `from` included and `to` not */
 export interface OptionHit {
