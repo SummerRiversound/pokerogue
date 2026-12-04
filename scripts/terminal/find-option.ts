@@ -85,3 +85,27 @@ export function arrowsByPosition(
   const horizontal = right === 0 ? [] : [right > 0 ? ("right" as const) : ("left" as const)];
   return Math.abs(right) > Math.abs(down) ? [...horizontal, ...vertical] : [...vertical, ...horizontal];
 }
+
+/** Search pays off only in a group too long to walk with the arrows at a glance */
+const SEARCHABLE = 10;
+
+/**
+ * Keep the key help to the keys that do something on this screen: with no cursor there is nothing to move or
+ * select, and `/` searches only a group of {@linkcode SEARCHABLE} or more options
+ * @param keys - Every key the help can name, by the key as shown
+ * @param screen - The screen's options, cursor and groups
+ * @returns The keys to show, in the order given
+ */
+export function keysFor<T extends [key: string, does: string]>(
+  keys: readonly T[],
+  screen: { options?: readonly string[]; cursor?: number; groups?: Groups } | undefined,
+  moveKeys: readonly string[],
+  searchKey: string,
+): T[] {
+  const total = screen?.options?.length ?? 0;
+  if (screen?.cursor === undefined || total === 0) {
+    return keys.filter(([key]) => !moveKeys.includes(key) && key !== searchKey);
+  }
+  const searchable = groupAround(screen.groups, total, screen.cursor).count >= SEARCHABLE;
+  return keys.filter(([key]) => searchable || key !== searchKey);
+}

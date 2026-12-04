@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrowsByPosition, arrowToward, findOption, groupAround } from "../../../scripts/terminal/find-option";
+import { arrowsByPosition, arrowToward, findOption, groupAround, keysFor } from "../../../scripts/terminal/find-option";
 
 describe("Terminal client - finding an option by name", () => {
   const options = ["이상해씨 3", "파이리 3", "꼬부기 3", "Pikachu 5", "-", "시작"];
@@ -58,5 +58,40 @@ describe("Terminal client - heading for a clicked option in another group", () =
     expect(arrowsByPosition({ row: 2, col: 10 }, { row: 9, col: 20 })).toEqual(["down", "right"]);
     expect(arrowsByPosition({ row: 9, col: 10 }, { row: 7, col: 14 })).toEqual(["up", "right"]);
     expect(arrowsByPosition({ row: 3, col: 3 }, { row: 3, col: 3 })).toEqual([]);
+  });
+});
+
+describe("Terminal client - key help", () => {
+  const keys: [string, string][] = [
+    ["↑↓←→", "move"],
+    ["Space", "select"],
+    ["Esc", "back"],
+    ["/", "search"],
+    ["T", "look"],
+    ["Q", "quit"],
+  ];
+  const shown = (screen: Parameters<typeof keysFor>[1]) =>
+    keysFor(keys, screen, ["↑↓←→", "Space", "Esc"], "/").map(([key]) => key);
+
+  it("offers search only in a group long enough to need it", () => {
+    const menu = { options: ["Fight", "Ball", "Pokémon", "Run"], cursor: 0, groups: [{ count: 4, columns: 2 }] };
+    expect(shown(menu)).toEqual(["↑↓←→", "Space", "Esc", "T", "Q"]);
+    const starters = Array.from({ length: 27 }, (_, i) => `Starter ${i}`);
+    const grid = {
+      options: [...starters, "Start"],
+      cursor: 3,
+      groups: [
+        { count: 27, columns: 9 },
+        { count: 1, columns: 1 },
+      ],
+    };
+    expect(shown(grid)).toEqual(["↑↓←→", "Space", "Esc", "/", "T", "Q"]);
+    // The cursor on Start, a group of one: nothing to search there
+    expect(shown({ ...grid, cursor: 27 })).not.toContain("/");
+  });
+
+  it("drops moving and selecting where the screen has no cursor", () => {
+    expect(shown({ options: [] })).toEqual(["T", "Q"]);
+    expect(shown(undefined)).toEqual(["T", "Q"]);
   });
 });

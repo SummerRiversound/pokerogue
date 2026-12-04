@@ -47,13 +47,13 @@ The letter keys also work with a Korean input method on.
 
 The first time you play, you pick one of three looks, with a sample screen for each; T switches between them later, and the choice is remembered in `~/.pokerogue-term/config.json`.
 
-| Look      | Feels like   | What it does                                                                               |
-| --------- | ------------ | ------------------------------------------------------------------------------------------ |
-| `panels`  | lazygit, k9s | Bordered sections for the battle, the log and the choices                                  |
-| `minimal` | Charm's gum  | No borders; only colour, weight and dimming                                                |
-| `classic` | the game     | The field on top (foes above your side), double-line boxes for the message and the options |
+| Look      | Feels like   | What it does                                                                                                                                                                            |
+| --------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `panels`  | lazygit, k9s | Bordered sections for the battle, the log and the choices; from 120 columns the log sits beside the battle                                                                              |
+| `minimal` | Charm's gum  | No borders; only colour, weight and dimming                                                                                                                                             |
+| `classic` | the game     | The field on top (foes above your side), double-line boxes for the message and the options; from 120 columns a small menu sits right of the message box, as the game's command box does |
 
-All three share the same emphasis: HP bars turn green, yellow and red at the game's own thresholds (above half, above a quarter, below), the chosen row has a blue background, older messages are dimmed, and the top line shows the wave and money. Colours stay within the 16 standard terminal colours so any terminal theme shows them. Korean and other wide characters count as two columns, so borders line up.
+All three share the same emphasis: HP bars turn green, yellow and red at the game's own thresholds (above half, above a quarter, below), the chosen row has a blue background, older messages are dimmed, and the top line shows the wave and money at its right end. A menu of a few short choices (the command menu, the moves) is only as wide as its choices; grids among other rows (the shop over the rewards) spread across the width as the game spreads them. The key help names only the keys that do something on the screen: `/` appears where the cursor's group has ten or more options. Colours stay within the 16 standard terminal colours so any terminal theme shows them. Korean and other wide characters count as two columns, so borders line up.
 
 ## Settings
 
