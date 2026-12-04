@@ -12,6 +12,7 @@ import { PokemonHatchInfoContainer } from "#ui/pokemon-hatch-info-container";
 import { PokemonIconAnimHelper } from "#ui/pokemon-icon-anim-helper";
 import { ScrollBar } from "#ui/scroll-bar";
 import { ScrollableGridHelper } from "#ui/scrollable-grid-helper";
+import type { ScreenText } from "#ui/ui-handler";
 
 const iconContainerX = 112;
 const iconContainerY = 9;
@@ -210,6 +211,18 @@ export class EggSummaryUiHandler extends MessageUiHandler {
         this.iconAnimHandler.addOrUpdate(hatchContainer.icon, PokemonIconAnimMode.NONE);
       }
     }
+  }
+
+  /** Describe the hatched Pokémon as the game's grid, scrolled to the rows it shows */
+  public override getScreenText(): ScreenText | undefined {
+    const pokemon = this.eggHatchData.map(data => data.pokemon.name);
+    const offset = this.scrollGridHandler.getItemOffset();
+    return {
+      ...super.getScreenText(),
+      options: pokemon,
+      cursor: offset + this.cursor,
+      groups: [{ count: pokemon.length, columns: numCols, shownRows: { first: offset / numCols, count: numRows } }],
+    };
   }
 
   processInput(button: Button): boolean {

@@ -7,6 +7,7 @@ import { PokemonIconAnimHelper } from "#ui/pokemon-icon-anim-helper";
 import { ScrollBar } from "#ui/scroll-bar";
 import { ScrollableGridHelper } from "#ui/scrollable-grid-helper";
 import { addTextObject } from "#ui/text";
+import { type ScreenText, stripScreenTextFormatting } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import i18next from "i18next";
 
@@ -163,6 +164,23 @@ export class EggListUiHandler extends MessageUiHandler {
     );
     this.eggHatchWavesText.setText(egg.getEggHatchWavesMessage());
     this.eggGachaInfoText.setText(egg.getEggTypeDescriptor());
+  }
+
+  /** Describe the eggs as the game's grid, scrolled to the rows it shows, and the chosen egg's details */
+  public override getScreenText(): ScreenText | undefined {
+    const eggs = globalScene.gameData.eggs.map(egg => egg.getEggDescriptor());
+    const offset = this.scrollGridHandler.getItemOffset();
+    return {
+      ...super.getScreenText(),
+      options: eggs,
+      cursor: offset + this.cursor,
+      groups: [
+        { count: eggs.length, columns: this.COLUMNS, shownRows: { first: offset / this.COLUMNS, count: this.ROWS } },
+      ],
+      details: [this.eggNameText, this.eggDateText, this.eggHatchWavesText, this.eggGachaInfoText].map(text =>
+        stripScreenTextFormatting(text.text),
+      ),
+    };
   }
 
   processInput(button: Button): boolean {
