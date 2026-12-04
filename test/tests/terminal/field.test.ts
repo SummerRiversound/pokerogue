@@ -1,3 +1,4 @@
+import { Gender } from "#data/gender";
 import { AbilityId } from "#enums/ability-id";
 import { BerryType } from "#enums/berry-type";
 import { MoveId } from "#enums/move-id";
@@ -7,7 +8,7 @@ import { WeatherType } from "#enums/weather-type";
 import { GameManager } from "#test/framework/game-manager";
 import Phaser from "phaser";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { describeEffects, describeField } from "../../../scripts/terminal/field";
+import { describeEffects, describeField, describeSideItems } from "../../../scripts/terminal/field";
 import { type Frame, LOOKS, renderLook, stripAnsi } from "../../../scripts/terminal/looks";
 
 const labels = { title: "", battle: "", log: "", message: "", actions: "", you: "You", foe: "Foe", next: "" };
@@ -64,6 +65,62 @@ describe("Terminal client - the battle field", () => {
       expect(drawn, look).toContain("Sitrus Berry");
       expect(drawn, look).toContain(you.status);
       expect(drawn, look).toContain("Rain");
+    }
+  });
+
+  it("shows the info box's gender and EXP for your Pokémon, the foe's moves once used, and HP numbers only for yours", async () => {
+    game.override.enemyMoveset(MoveId.GROWL).startingModifier([{ name: "EXP_SHARE" }]);
+    await game.classicMode.startBattle(SpeciesId.BULBASAUR);
+    const [, you] = describeField(game.scene);
+    if (game.field.getPlayerPokemon().gender !== Gender.GENDERLESS) {
+      expect(you.gender).toMatch(/^[♂♀]$/);
+    }
+    game.move.select(MoveId.GROWL);
+    await game.toNextTurn();
+
+    const [foe, yours] = describeField(game.scene);
+    expect(foe.moves).toEqual([expect.stringMatching(/^Growl \d+\/40$/)]);
+    expect(yours.exp).toBeGreaterThanOrEqual(0);
+    expect(describeSideItems(game.scene).you).toContain("Exp. All");
+
+    const frame: Frame = {
+      status: [],
+      field: [foe, yours],
+      sideItems: describeSideItems(game.scene),
+      log: [],
+      options: [],
+      details: [],
+      waiting: false,
+      footer: { kind: "notice", text: "" },
+    };
+    for (const look of LOOKS) {
+      const drawn = stripAnsi(renderLook(look, frame, { ...labels, moves: "Moves" }, 80));
+      expect(drawn, look).toMatch(/Moves: Growl \d+\/40/);
+      expect(drawn, look).toContain(`${yours.hp}/${yours.maxHp}`);
+      expect(drawn, look).not.toContain(`${foe.hp}/${foe.maxHp}`);
+      expect(drawn, look).toContain("EXP");
+      expect(drawn, look).toContain("Exp. All");
+    }
+  });
+
+  it("splits a boss's HP bar into its segments", async () => {
+    game.override.enemyHealthSegments(3);
+    await game.classicMode.startBattle(SpeciesId.BULBASAUR);
+    const [foe] = describeField(game.scene);
+    expect(foe.segments).toBe(3);
+
+    const frame: Frame = {
+      status: [],
+      field: [foe],
+      log: [],
+      options: [],
+      details: [],
+      waiting: false,
+      footer: { kind: "notice", text: "" },
+    };
+    for (const look of LOOKS) {
+      const bar = stripAnsi(renderLook(look, frame, labels, 80)).match(/[█░│]{10,}/)?.[0];
+      expect(bar?.split("│"), look).toHaveLength(3);
     }
   });
 });
