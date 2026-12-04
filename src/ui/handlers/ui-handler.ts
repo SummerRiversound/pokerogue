@@ -16,14 +16,18 @@ export interface ScreenText {
   /** Index into {@linkcode options} of the highlighted option */
   cursor?: number;
   /**
-   * How the screen lays out its options: runs of {@linkcode options}, in order, each drawn as `columns` cells a row
-   * (1 for a list). Without groups the options are one list.
+   * How the screen lays out its options, so a front end can draw them where the game does and the arrows visibly
+   * move the cursor where they lead: runs of {@linkcode options}, in order, each drawn as `columns` cells a row
+   * (1 for a list), top to bottom. Without groups the options are one list.
+   * An empty option is a gap that keeps the cells after it in place; the cursor never lands on one.
    */
   groups?: {
     count: number;
     columns: number;
     /** The rows the screen shows when it scrolls the group: the first one and how many */
     shownRows?: { first: number; count: number };
+    /** Whether the group sits to the right of the group before it, their first rows level */
+    beside?: boolean;
   }[];
   /** Other text shown beside the options, such as what has been chosen so far */
   details?: string[];

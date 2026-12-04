@@ -19,13 +19,18 @@ export type Footer =
   | { kind: "search"; label: string; query: string; keys: [key: string, does: string][] }
   | { kind: "notice"; text: string };
 
-/** A run of options the game lays out together, as `columns` cells a row (1 for a list) */
+/**
+ * A run of options the game lays out together, as `columns` cells a row (1 for a list).
+ * An empty option is a gap: a blank cell the cursor never lands on.
+ */
 export interface OptionGroup {
   /** How many of the frame's options, in order, belong to this group */
   count: number;
   columns: number;
   /** The rows the game shows when it scrolls the group; every row otherwise */
   shownRows?: { first: number; count: number };
+  /** Drawn to the right of the group before it, their first rows level, instead of below it */
+  beside?: boolean;
 }
 
 /** Everything one screen shows, before it is given a look */
@@ -264,15 +269,50 @@ function optionRows(frame: Frame, width: number, mark: (text: string, isSelected
   if (!frame.groups) {
     return visibleOptions(frame).map(listRow);
   }
+  // Each band is a group and the groups drawn beside it, with where each one's options start
+  const bands: { group: OptionGroup; start: number }[][] = [];
   let start = 0;
-  return frame.groups.flatMap((group, i) => {
-    const rows =
-      group.columns > 1
-        ? gridRows(frame, group, start, width)
-        : Array.from({ length: group.count }, (_, row) => listRow(start + row));
+  for (const group of frame.groups) {
+    const band = bands.at(-1);
+    if (group.beside && band) {
+      band.push({ group, start });
+    } else {
+      bands.push([{ group, start }]);
+    }
     start += group.count;
+  }
+  return bands.flatMap((band, i) => {
+    const [{ group, start: first }] = band;
+    let rows: string[];
+    if (band.length > 1) {
+      rows = sideBySide(frame, band, width);
+    } else if (group.columns > 1) {
+      rows = gridRows(frame, group, first, width);
+    } else {
+      rows = Array.from({ length: group.count }, (_, row) => listRow(first + row));
+    }
     return i > 0 ? ["", ...rows] : rows;
   });
+}
+
+/** A band of groups side by side: each group after the first as wide as its longest option, the first the rest */
+function sideBySide(frame: Frame, band: { group: OptionGroup; start: number }[], width: number): string[] {
+  const gap = 2;
+  const sideWidths = band.slice(1).map(({ group, start }) => {
+    const longest = Math.max(...frame.options.slice(start, start + group.count).map(displayWidth), 1);
+    return Math.min(Math.floor(width / 3), group.columns * (longest + 1) + 1);
+  });
+  const widths = [width - sideWidths.reduce((total, w) => total + w + gap, 0), ...sideWidths];
+  // A scrolled grid starts with a `…` line; push the others down by it so first rows stay level
+  const leads = band.map(({ group }) => ((group.shownRows?.first ?? 0) > 0 ? 1 : 0));
+  const blocks = band.map(({ group, start }, i) => [
+    ...new Array(Math.max(...leads) - leads[i]).fill(""),
+    ...gridRows(frame, group, start, widths[i]),
+  ]);
+  const height = Math.max(...blocks.map(block => block.length));
+  return Array.from({ length: height }, (_, row) =>
+    blocks.map((block, i) => fitStyled(block[row] ?? "", widths[i])).join(" ".repeat(gap)),
+  );
 }
 
 /** The message waiting for Enter, with ▼ Enter right after it */
