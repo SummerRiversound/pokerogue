@@ -12,7 +12,7 @@ import type { ModifierSelectUiHandler } from "#ui/modifier-select-ui-handler";
 import type { ScreenText } from "#ui/ui-handler";
 import i18next from "i18next";
 import Phaser from "phaser";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOOKS, renderLook, stripAnsi } from "../../../scripts/terminal/looks";
 
 const labels = { title: "", battle: "", log: "", message: "", actions: "", you: "", foe: "", next: "" };
@@ -98,6 +98,8 @@ describe("UI - reward screen text", () => {
   beforeEach(() => {
     game = new GameManager(phaserGame);
     settings.update("display", "shopCursorTarget", ShopCursorTarget.REWARDS);
+    // A worker may hand this file the canvas of an earlier file's game; pin the width the buttons are placed from
+    Object.defineProperty(game.scene.game.canvas, "width", { value: 1920, configurable: true });
     game.override
       .battleStyle("single")
       .ability(AbilityId.BALL_FETCH)
@@ -107,6 +109,11 @@ describe("UI - reward screen text", () => {
       .enemyMoveset(MoveId.SPLASH)
       .startingLevel(100)
       .itemRewards([{ name: "RARE_CANDY" }, { name: "LURE" }, { name: "LEFTOVERS" }]);
+  });
+
+  afterEach(() => {
+    // Back to the canvas's own width for the files after this one
+    Reflect.deleteProperty(game.scene.game.canvas, "width");
   });
 
   const t = (key: string) => i18next.t(`modifierSelectUiHandler:${key}`);

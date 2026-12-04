@@ -194,8 +194,6 @@ export class MockContainer implements MockGameObject {
     return { x: 0, y: 0 };
   }
 
-  update(): void {}
-
   setColor(_color): this {
     // Sets the tint of this Game Object.
     return this;
