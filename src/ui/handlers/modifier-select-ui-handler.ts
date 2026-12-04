@@ -6,12 +6,18 @@ import { handleTutorial, Tutorial } from "#app/tutorial";
 import { allMoves } from "#data/data-lists";
 import { getPokeballAtlasKey } from "#data/pokeball";
 import { Button } from "#enums/buttons";
+import { ModifierTier } from "#enums/modifier-tier";
 import type { PokeballType } from "#enums/pokeball";
 import { ShopCursorTarget } from "#enums/shop-cursor-target";
 import { TextStyle } from "#enums/text-style";
 import { HealShopCostModifier, LockModifierTiersModifier, PokemonHeldItemModifier } from "#modifiers/modifier";
 import type { ModifierTypeOption } from "#modifiers/modifier-type";
-import { getPlayerShopModifierTypeOptionsForWave, TmModifierType } from "#modifiers/modifier-type";
+import {
+  getLuckString,
+  getPartyLuckValue,
+  getPlayerShopModifierTypeOptionsForWave,
+  TmModifierType,
+} from "#modifiers/modifier-type";
 import type { ModifierSelectCallback } from "#phases/select-modifier-phase";
 import { AwaitableUiHandler } from "#ui/awaitable-ui-handler";
 import { MoveInfoOverlay } from "#ui/move-info-overlay";
@@ -714,7 +720,7 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
   /**
    * Lays the screen out top to bottom as the game does: each shop row (name and price) spread across the width, the
    * rewards (or Continue, centred, when there are none), then the buttons. The highlighted item's description is the
-   * message box's.
+   * message box's. The details say each reward's rarity, which the game shows by colour, and the party's luck.
    */
   override getScreenText(): ScreenText {
     const itemText = ({ modifierTypeOption: { type, cost } }: ModifierOption): string => {
@@ -762,8 +768,15 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
       cursor = shopRows.slice(0, shopRow).flat().length + this.cursor;
     }
 
+    const rarities = this.options.flatMap(({ modifierTypeOption: { type } }) =>
+      type?.tier === undefined
+        ? []
+        : [`${type.name}: ${i18next.t(`modifier:tier.${ModifierTier[type.tier].toLowerCase()}`)}`],
+    );
+    const luck = `${i18next.t("common:luckIndicator")} ${getLuckString(getPartyLuckValue(globalScene.getPlayerParty()))}`;
     return {
       options: [...shop, ...rewards, ...(anyButton ? buttons.map(({ text }) => text) : [])],
+      details: [...(rarities.length > 0 ? [rarities.join(" · ")] : []), luck],
       ...(cursor === undefined ? {} : { cursor }),
       groups: [
         ...shopRows.map(row => ({ count: row.length, columns: row.length })),

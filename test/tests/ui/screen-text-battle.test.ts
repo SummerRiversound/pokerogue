@@ -1,3 +1,4 @@
+import { settings } from "#app/global-settings-manager";
 import { allMoves } from "#data/data-lists";
 import { AbilityId } from "#enums/ability-id";
 import { Button } from "#enums/buttons";
@@ -5,6 +6,7 @@ import { MoveId } from "#enums/move-id";
 import { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
 import { GameManager } from "#test/framework/game-manager";
+import type { BattleMessageUiHandler } from "#ui/battle-message-ui-handler";
 import type { CommandUiHandler } from "#ui/command-ui-handler";
 import type { FightUiHandler } from "#ui/fight-ui-handler";
 import type { TargetSelectUiHandler } from "#ui/target-select-ui-handler";
@@ -346,5 +348,29 @@ describe("UI - battle screen text", () => {
         game.scene.ui.processInput(Button.CANCEL);
       });
     });
+  });
+
+  it("names each stat in the level-up window, its increase and then its total, and closes with the window", async () => {
+    settings.update("display", "showStatsOnLevelUp", true);
+    await game.classicMode.startBattle(SpeciesId.BULBASAUR);
+    const handler = game.scene.ui.getMessageHandler() as BattleMessageUiHandler;
+    const { stats } = game.field.getPlayerPokemon();
+
+    void handler.promptLevelUpStats(
+      0,
+      stats.map(stat => stat - 2),
+      false,
+    );
+    expect(handler.getScreenText()?.details).toEqual([
+      "Max. HP +2 · Attack +2 · Defense +2 · Sp. Atk +2 · Sp. Def +2 · Speed +2",
+    ]);
+
+    handler.processInput(Button.ACTION);
+    expect(handler.getScreenText()?.details?.[0]).toBe(
+      `Max. HP ${stats[0]} · Attack ${stats[1]} · Defense ${stats[2]} · Sp. Atk ${stats[3]} · Sp. Def ${stats[4]} · Speed ${stats[5]}`,
+    );
+
+    handler.processInput(Button.ACTION);
+    expect(handler.getScreenText()?.details).toBeUndefined();
   });
 });

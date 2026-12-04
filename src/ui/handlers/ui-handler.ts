@@ -4,7 +4,6 @@ import { MoveCategory } from "#enums/move-category";
 import { PokemonType } from "#enums/pokemon-type";
 import type { Move } from "#moves/move";
 import { getPokemonTypeLocaleKey } from "#utils/i18n";
-import { toTitleCase } from "#utils/strings";
 import i18next from "i18next";
 
 /**
@@ -51,23 +50,27 @@ export interface ScreenText {
  * @returns The text without formatting tags, with line breaks collapsed to spaces
  */
 export function stripScreenTextFormatting(text: string): string {
-  return text
-    .replace(/\[\/?[a-z]+(=[^\]]*)?\]/gi, "")
-    .replace(/\s*\n\s*/g, " ")
-    .trim();
+  return (
+    text
+      .replace(/\[\/?[a-z]+(=[^\]]*)?\]/gi, "")
+      // The game's font draws "Lv." for this private character (`pokemonSummary:lv`)
+      .replace(/\uf000/g, "Lv.")
+      .replace(/\s*\n\s*/g, " ")
+      .trim()
+  );
 }
 
 /**
  * Describe a move as the game's move info panel shows it: its type, category, power and accuracy (`---` where it
- * has none), on one line. The game draws the category as an icon with no localized name, so its English name
- * stands in for it.
+ * has none), on one line. The game draws the category as an icon with no text, so it is named with the game's own
+ * words for it (the Field Trip encounter's).
  * @param move - The move
  * @param type - The type it has when used, which abilities and items can change
  */
 export function describeMoveInfo(move: Move, type: PokemonType): string {
   return [
     i18next.t(getPokemonTypeLocaleKey(type)),
-    toTitleCase(MoveCategory[move.category]),
+    i18next.t(`mysteryEncounters/fieldTrip:${MoveCategory[move.category].toLowerCase()}`),
     `${i18next.t("fightUiHandler:power")} ${move.power >= 0 ? move.power : "---"}`,
     `${i18next.t("fightUiHandler:accuracy")} ${move.accuracy >= 0 ? move.accuracy : "---"}`,
   ].join(" · ");

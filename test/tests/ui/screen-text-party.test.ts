@@ -276,6 +276,27 @@ describe("UI - party screen text", () => {
     await backToCommand();
   });
 
+  it("keeps the party rows in sight while a member's menu is open, the picked member marked", async () => {
+    game.override.battleStyle("single");
+    await game.classicMode.startBattle(...SPECIES);
+    const handler = await openParty();
+
+    game.scene.ui.processInput(Button.DOWN); // the first bench member
+    game.scene.ui.processInput(Button.ACTION);
+    expect(handler["optionsMode"]).toBe(true);
+
+    const details = game.scene.ui.getScreenText()?.details ?? [];
+    for (const name of names()) {
+      expect(details.some(line => line.includes(name))).toBe(true);
+    }
+    expect(details.filter(line => line.startsWith("✓ "))).toEqual([
+      expect.stringMatching(new RegExp(`^✓ ${escaped(names()[1])} `)),
+    ]);
+
+    game.scene.ui.processInput(Button.CANCEL);
+    await backToCommand();
+  });
+
   it("keeps the layout while choosing where to transfer an item", async () => {
     game.override.battleStyle("single").startingHeldItems([{ name: "BERRY", count: 1, type: BerryType.SITRUS }]);
     await game.classicMode.startBattle(...SPECIES);
@@ -301,7 +322,8 @@ describe("UI - party screen text", () => {
   });
 
   describe("summary", () => {
-    const TABS = ["Profile", "Stats", "Moves"];
+    // The tab images' pixel text, named in the game's language
+    const TABS = ["Pokémon Info", "Stats", "Moveset"];
 
     /** What the game highlights, read from its own page and move cursors, as a pattern */
     const summaryHighlighted = (handler: SummaryUiHandler): RegExp => {
@@ -376,7 +398,9 @@ describe("UI - party screen text", () => {
         Button.LEFT,
       ]);
       // Reaching the Moves tab puts the cursor straight into the move list, so the tab itself is never lit
-      expect(new Set(drawn)).toEqual(new Set(["Profile", "Stats", "Tackle 35/35", "Growl 40/40", "- --/--", "Cancel"]));
+      expect(new Set(drawn)).toEqual(
+        new Set(["Pokémon Info", "Stats", "Tackle 35/35", "Growl 40/40", "- --/--", "Cancel"]),
+      );
 
       const moves = await pressSummary(handler, [Button.RIGHT, Button.RIGHT]);
       expect(moves.at(-1)).toMatch(/^Tackle /);
@@ -403,6 +427,12 @@ describe("UI - party screen text", () => {
 
       const profile = game.scene.ui.getScreenText()?.details ?? [];
       expect(profile).toContain("Type/ Grass Poison");
+      // Numbers the game marks with an icon or a pixel-text label say what they are
+      const { level, friendship } = game.field.getPlayerPokemon();
+      expect(profile.some(line => /^Candy Count ×\d+$/.test(line))).toBe(true);
+      expect(profile).toContain(`Friendship ${friendship}/255`);
+      expect(profile.some(line => line.includes(`Lv.${level}`))).toBe(true);
+      expect(profile).toContain("Ability: Ball Fetch");
       expect(profile.some(line => /^Status poisoning\b/.test(line))).toBe(true);
       // The trainer, the ability and the memo are rows of their own
       expect(profile.find(line => line.startsWith("OT/"))).not.toMatch(/Ball Fetch|nature/);
@@ -475,7 +505,7 @@ describe("UI - party screen text", () => {
         Button.RIGHT,
         Button.UP,
       ]);
-      expect(drawn).toEqual(expect.arrayContaining(["Stats", "Profile", "Tackle 35/35"]));
+      expect(drawn).toEqual(expect.arrayContaining(["Stats", "Pokémon Info", "Tackle 35/35"]));
 
       game.scene.ui.processInput(Button.CANCEL); // give up learning it
       await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.COMMAND));

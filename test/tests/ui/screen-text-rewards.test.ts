@@ -177,6 +177,9 @@ describe("UI - reward screen text", () => {
       { count: 6, columns: 3 },
     ]);
     expect(screen?.options?.slice(10, 13)).toEqual(["Rare Candy", "Lure", "Leftovers"]);
+    // The rarity each reward's colour shows, and the party's luck shown beside the rewards
+    expect(screen?.details?.[0]).toBe("Rare Candy: Common · Lure: Common · Leftovers: Rogue");
+    expect(screen?.details?.[1]).toMatch(/^Luck: \S+$/);
     expect(screen?.options?.slice(13).map(text => text.replace(/ ₽[\d,]+$/, ""))).toEqual([
       t("reroll"),
       "",

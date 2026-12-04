@@ -1975,7 +1975,7 @@ export class PartyUiHandler extends MessageUiHandler {
   /**
    * Lists each party member's row as shown (name, level, HP...) where the game draws it: the leads (and the
    * item-transfer toggle when shown) on the left, the bench and Cancel beside them; or, once a member is picked,
-   * that member's menu.
+   * that member's menu, with the rows still shown behind it.
    */
   override getScreenText(): ScreenText {
     // Typed loosely: the rows hold real Phaser objects in the game and lighter stand-ins in tests
@@ -2000,7 +2000,11 @@ export class PartyUiHandler extends MessageUiHandler {
         .filter(isShownText)
         .sort((a: any, b: any) => a.y - b.y)
         .map((text: any) => stripScreenTextFormatting(text.text));
-      return { ...super.getScreenText(), options, cursor: this.optionsCursor };
+      // The rows stay on screen behind the menu, the picked member's highlighted, so they are listed with it
+      const details = this.partySlots.map(
+        slot => `${slot === this.partySlots[this.cursor] ? "✓ " : ""}${rowText(slot)}`,
+      );
+      return { ...super.getScreenText(), options, cursor: this.optionsCursor, details };
     }
 
     // The game puts the leads in big slots on the left with the item-transfer toggle under them, and the bench in a
