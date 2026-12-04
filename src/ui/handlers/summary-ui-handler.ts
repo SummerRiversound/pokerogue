@@ -1603,7 +1603,8 @@ export class SummaryUiHandler extends UiHandler {
       );
     const selectedMove = this.moveSelect ? this.getSelectedMove() : null;
     if (selectedMove && this.pokemon) {
-      details.push(describeMoveInfo(selectedMove, this.pokemon.getMoveType(selectedMove)));
+      // Named too, so the menu opened over the move (swap it, or leave) still says which move it is
+      details.push(`${selectedMove.name} · ${describeMoveInfo(selectedMove, this.pokemon.getMoveType(selectedMove))}`);
     }
 
     return {

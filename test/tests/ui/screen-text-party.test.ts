@@ -456,11 +456,33 @@ describe("UI - party screen text", () => {
       // Reaching the Moves tab puts the cursor on the first move
       await pressSummary(handler, [Button.RIGHT]);
       const moves = game.scene.ui.getScreenText()?.details ?? [];
-      expect(moves).toContain("Normal · Physical · Power 40 · Accuracy 100");
+      expect(moves).toContain("Tackle · Normal · Physical · Power 40 · Accuracy 100");
       expect(moves.join(" ")).toContain(allMoves[MoveId.TACKLE].effect);
 
       game.scene.ui.processInput(Button.CANCEL); // leave the move list
       game.scene.ui.processInput(Button.CANCEL); // leave the summary
+      await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.PARTY));
+      await backToCommand();
+    });
+
+    it("takes no title from the battle message box the page covers, nor does a menu opened over it", async () => {
+      game.override.battleStyle("single");
+      await game.classicMode.startBattle(...SPECIES);
+      const handler = await openSummary();
+      // The battle message box under the page was left asking a question
+      game.scene.ui.getMessageHandler().showText("Will you switch Pokémon?", { delay: 0 });
+      expect(game.scene.ui.getMessageHandler().getScreenText()?.message).toBe("Will you switch Pokémon?");
+
+      expect(game.scene.ui.getScreenText()?.message).toBeUndefined();
+      await pressSummary(handler, [Button.RIGHT, Button.RIGHT]);
+      game.scene.ui.processInput(Button.ACTION); // the move's menu
+      await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.OPTION_SELECT));
+      expect(game.scene.ui.getScreenText()?.message).toBeUndefined();
+
+      game.scene.ui.processInput(Button.CANCEL);
+      await settle(handler);
+      game.scene.ui.processInput(Button.CANCEL);
+      game.scene.ui.processInput(Button.CANCEL);
       await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.PARTY));
       await backToCommand();
     });
@@ -473,8 +495,8 @@ describe("UI - party screen text", () => {
 
       game.scene.ui.processInput(Button.ACTION); // the move's menu
       await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.OPTION_SELECT));
-      // The menu opens over the summary, which stays in view under it
-      expect(game.scene.ui.getScreenText()?.details).toContain("Normal · Physical · Power 40 · Accuracy 100");
+      // The menu opens over the summary, which stays in view under it, naming the move the menu is for
+      expect(game.scene.ui.getScreenText()?.details).toContain("Tackle · Normal · Physical · Power 40 · Accuracy 100");
       game.scene.ui.processInput(Button.ACTION); // Swap Move
       await settle(handler);
       expect(handler["selectedMoveIndex"]).toBe(0);

@@ -177,13 +177,14 @@ describe("UI - reward screen text", () => {
       { count: 6, columns: 3 },
     ]);
     expect(screen?.options?.slice(10, 13)).toEqual(["Rare Candy", "Lure", "Leftovers"]);
-    // The rarity the highlighted reward's colour shows, and the party's luck shown beside the rewards
+    // The rarity the highlighted reward's colour shows (its name is already the highlighted option), and the party's
+    // luck shown beside the rewards
     expect(screen?.options?.[screen?.cursor ?? -1]).toBe("Rare Candy");
-    expect(screen?.details?.[0]).toBe("Rare Candy: Common");
+    expect(screen?.details?.[0]).toBe("Common");
     expect(screen?.details?.[1]).toMatch(/^Luck: \S+$/);
     game.scene.ui.processInput(Button.RIGHT);
     game.scene.ui.processInput(Button.RIGHT);
-    expect(game.scene.ui.getScreenText()?.details?.[0]).toBe("Leftovers: Rogue");
+    expect(game.scene.ui.getScreenText()?.details?.[0]).toBe("Rogue");
     game.scene.ui.processInput(Button.LEFT);
     game.scene.ui.processInput(Button.LEFT);
     expect(screen?.options?.slice(13).map(text => text.replace(/ ₽[\d,]+$/, ""))).toEqual([
