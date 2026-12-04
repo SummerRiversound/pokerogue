@@ -1554,33 +1554,39 @@ export class SummaryUiHandler extends UiHandler {
           : [],
       ),
     ]);
-    const lines = new Map<number, { x: number; text: string }[]>();
+    const lines = new Map<number, { x: number; text: string; column: number }[]>();
     // A position that is not a number (a stand-in's missing size) counts as 0, so the rows stay apart
     const at = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+    // The stats page lays its stats out in two columns, a label and a value each
+    const statColumns = new Set<unknown>([this.permStatsContainer, this.ivContainer]);
     // Typed loosely: this walks both real Phaser objects and the lighter stand-ins used in tests
-    const visit = (obj: any, parentX: number, parentY: number): void => {
+    const visit = (obj: any, parent: unknown, parentX: number, parentY: number): void => {
       if (!obj || obj.visible === false || obj.alpha === 0 || skipped.has(obj)) {
         return;
       }
       const x = parentX + at(obj.x);
       const y = parentY + at(obj.y);
       const shown = typeof obj.text === "string" ? stripScreenTextFormatting(obj.text) : "";
-      const text = [shown && labels.get(obj), shown, this.iconTexts.get(obj)].filter(Boolean).join(" ");
+      // The dex number sits after a pixel-text "No" image, so it is named as the Pokédex names it
+      const number = obj === this.numberText && shown && i18next.t("pokedexUiHandler:pokemonNumber", { dexNo: shown });
+      const text = number || [shown && labels.get(obj), shown, this.iconTexts.get(obj)].filter(Boolean).join(" ");
       if (text) {
         const row = Math.round(y / 4);
-        lines.set(row, [...(lines.get(row) ?? []), { x, text }]);
+        const column = statColumns.has(parent) && at(obj.x) >= 100 ? 1 : 0;
+        lines.set(row, [...(lines.get(row) ?? []), { x, text, column }]);
       }
       for (const child of obj.list ?? []) {
-        visit(child, x, y);
+        visit(child, obj, x, y);
       }
     };
-    visit(this.summaryContainer, 0, 0);
+    visit(this.summaryContainer, undefined, 0, 0);
+    // Texts in one line join with a space, and a second column of stats after a dot, so the two stay apart
     const details = [...lines.entries()]
       .sort(([a], [b]) => a - b)
       .map(([, texts]) =>
         texts
           .sort((a, b) => a.x - b.x)
-          .map(({ text }) => text)
+          .map(({ text, column }, i) => (i > 0 && column !== texts[i - 1].column ? `· ${text}` : text))
           .join(" "),
       );
     const selectedMove = this.moveSelect ? this.getSelectedMove() : null;

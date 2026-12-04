@@ -1191,8 +1191,16 @@ export class PokedexPageUiHandler extends MessageUiHandler {
             : "",
         )
       : "";
+    // The number is named as the Pokédex list names it, where the page shows it after a pixel-text "No"
+    const number = text(this.pokemonNumberText);
     const details = [
-      [this.pokemonNumberText, this.pokemonNameText, this.pokemonGenderText].map(text).filter(Boolean).join(" "),
+      [
+        number && i18next.t("pokedexUiHandler:pokemonNumber", { dexNo: number }),
+        text(this.pokemonNameText),
+        text(this.pokemonGenderText),
+      ]
+        .filter(Boolean)
+        .join(" "),
       text(this.pokemonFormText),
       text(this.pokemonCategoryText),
       describeTypeIcons(this.type1Icon, this.type2Icon),

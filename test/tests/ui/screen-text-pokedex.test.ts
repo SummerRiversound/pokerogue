@@ -345,7 +345,8 @@ describe("UI - screen text of the Pokédex", () => {
     const screen = game.scene.ui.getScreenText();
     expect(screen?.options).toEqual(menu);
     // The species panel: number, name and gender, category, types, growth rate and luck, counts and shiny variants
-    expect(screen?.details?.[0]).toMatch(/^0001 Bulbasaur [♂♀]$/);
+    // The number says what it is, as the list's does
+    expect(screen?.details?.[0]).toMatch(/^No\. 0001 Bulbasaur [♂♀]$/);
     expect(screen?.details).toContain("Seed Pokémon");
     expect(screen?.details).toContain("Grass / Poison");
     expect(screen?.details).toContainEqual(expect.stringMatching(/^Growth Rate: Medium Slow · Luck: \d$/));

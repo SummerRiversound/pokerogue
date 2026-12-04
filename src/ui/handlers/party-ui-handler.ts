@@ -1981,16 +1981,20 @@ export class PartyUiHandler extends MessageUiHandler {
     // Typed loosely: the rows hold real Phaser objects in the game and lighter stand-ins in tests
     const isShownText = (obj: any): boolean =>
       typeof obj.text === "string" && obj.visible !== false && !this.optionPrefixes.includes(obj);
-    // A row nests its texts in containers of its own, so collect them all the way down
-    const textsIn = (obj: any): string[] =>
+    // A row nests its texts in containers of its own, so collect them all the way down. The level's number follows
+    // a pixel-text "Lv." image, which is added as text
+    const textsIn = (obj: any, level?: unknown): string[] =>
       obj.visible === false
         ? []
         : isShownText(obj)
-          ? [stripScreenTextFormatting(obj.text)]
-          : (obj.list ?? []).flatMap(textsIn);
+          ? [`${obj === level ? "Lv." : ""}${stripScreenTextFormatting(obj.text)}`]
+          : (obj.list ?? []).flatMap((child: any) => textsIn(child, level));
     // A member's status shows as an icon only, so it is added as text
     const rowText = (container: Phaser.GameObjects.Container) =>
-      [...textsIn(container), container instanceof PartySlot ? container.getStatusText() : ""]
+      [
+        ...textsIn(container, container instanceof PartySlot ? container.slotLevelText : undefined),
+        container instanceof PartySlot ? container.getStatusText() : "",
+      ]
         .filter(Boolean)
         .join(" ");
 
@@ -2063,6 +2067,8 @@ class PartySlot extends Phaser.GameObjects.Container {
   public slotHpBar: Phaser.GameObjects.Image;
   public slotHpOverlay: Phaser.GameObjects.Sprite;
   public slotHpText: Phaser.GameObjects.Text;
+  /** The level's number, after the pixel-text "Lv." image */
+  public slotLevelText: Phaser.GameObjects.Text;
   public slotDescriptionLabel: Phaser.GameObjects.Text; // this is used to show text instead of the HP bar i.e. for showing "Able"/"Not Able" for TMs when you try to learn them
 
   private slotBgKey: string;
@@ -2220,7 +2226,7 @@ class PartySlot extends Phaser.GameObjects.Container {
       .setPositionRelative(this.slotBg, levelLabelPosition.x, levelLabelPosition.y)
       .setOrigin(0);
 
-    const slotLevelText = addTextObject(
+    this.slotLevelText = addTextObject(
       0,
       0,
       this.pokemon.level.toString(),
@@ -2228,7 +2234,7 @@ class PartySlot extends Phaser.GameObjects.Container {
     )
       .setPositionRelative(slotLevelLabel, levelTextToLevelLabelOffset.x, levelTextToLevelLabelOffset.y)
       .setOrigin(0, 0.25);
-    slotInfoContainer.add([this.slotName, slotLevelLabel, slotLevelText]);
+    slotInfoContainer.add([this.slotName, slotLevelLabel, this.slotLevelText]);
 
     if (genderSymbol) {
       const slotGenderText = addTextObject(0, 0, genderSymbol, TextStyle.PARTY)

@@ -163,13 +163,15 @@ describe("UI - party screen text", () => {
     Button.DOWN,
   ];
 
-  it("shows a member's status, which the game draws as an icon by the level", async () => {
+  it("shows a member's level and status, which the game draws by icons (Lv., the status)", async () => {
     game.override.battleStyle("single").statusEffect(StatusEffect.POISON);
     await game.classicMode.startBattle(...SPECIES);
     await openParty();
 
     const options = game.scene.ui.getScreenText()?.options ?? [];
     expect(options[0]).toMatch(/ poisoning$/);
+    const [lead] = game.scene.getPlayerParty();
+    expect(options[0]).toMatch(new RegExp(`^${lead.name} Lv\\.${lead.level}\\b`));
 
     await backToCommand();
   });
@@ -427,6 +429,8 @@ describe("UI - party screen text", () => {
 
       const profile = game.scene.ui.getScreenText()?.details ?? [];
       expect(profile).toContain("Type/ Grass Poison");
+      // The dex number says what it is, as the Pokédex does
+      expect(profile).toContain("No. 0001");
       // Numbers the game marks with an icon or a pixel-text label say what they are
       const { level, friendship } = game.field.getPlayerPokemon();
       expect(profile.some(line => /^Candy Count ×\d+$/.test(line))).toBe(true);
@@ -440,7 +444,10 @@ describe("UI - party screen text", () => {
       expect(profile.join(" ")).not.toContain("Power");
 
       await pressSummary(handler, [Button.RIGHT]);
-      expect(game.scene.ui.getScreenText()?.details?.join(" ")).toContain("Sitrus Berry");
+      const stats = game.scene.ui.getScreenText()?.details ?? [];
+      expect(stats.join(" ")).toContain("Sitrus Berry");
+      // The page's two columns of stats stay apart: each line holds one stat of each column
+      expect(stats.find(line => line.includes(" HP "))).toMatch(/^\D+ \d+\/\d+ · \D+ \d+\b/);
 
       // Reaching the Moves tab puts the cursor on the first move
       await pressSummary(handler, [Button.RIGHT]);
