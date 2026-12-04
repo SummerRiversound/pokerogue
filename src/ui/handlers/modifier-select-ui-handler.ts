@@ -16,6 +16,7 @@ import type { ModifierSelectCallback } from "#phases/select-modifier-phase";
 import { AwaitableUiHandler } from "#ui/awaitable-ui-handler";
 import { MoveInfoOverlay } from "#ui/move-info-overlay";
 import { addTextObject, getModifierTierTextTint, getTextColor, getTextStyleOptions, getTextWithColors } from "#ui/text";
+import type { ScreenText } from "#ui/ui-handler";
 import { fixedInt, formatMoney, NumberHolder } from "#utils/common";
 import i18next from "i18next";
 import Phaser from "phaser";
@@ -708,6 +709,63 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
     const textStyle = globalScene.lockModifierTiers ? TextStyle.SUMMARY_BLUE : TextStyle.PARTY;
     this.lockRarityButtonText.setColor(getTextColor(textStyle));
     this.lockRarityButtonText.setShadowColor(getTextColor(textStyle, true));
+  }
+
+  /**
+   * Lists the screen top to bottom: the shop's rows (name and price), the rewards (or Continue when there are none),
+   * then the buttons along the bottom. The highlighted item's description is the message box's.
+   */
+  override getScreenText(): ScreenText {
+    const itemText = ({ modifierTypeOption: { type, cost } }: ModifierOption): string => {
+      const formattedMoney = formatMoney(settings.display.moneyFormat, cost);
+      const name = type?.name ?? "";
+      return cost ? `${name} ${i18next.t("modifierSelectUiHandler:itemCost", { formattedMoney })}` : name;
+    };
+    const shop = this.shopOptionsRows.flat().map(itemText);
+    const rewards =
+      this.options.length > 0
+        ? this.options.map(itemText)
+        : [i18next.t("modifierSelectUiHandler:continueNextWaveButton")];
+    // Left to right along the bottom; Lock Rarities sits under Reroll. Each is a cursor position on row 0
+    const buttons = [
+      { cursor: 0, shown: this.rerollButtonContainer.visible, text: i18next.t("modifierSelectUiHandler:reroll") },
+      {
+        cursor: 3,
+        shown: this.lockRarityButtonContainer.visible,
+        text: i18next.t("modifierSelectUiHandler:lockRarities"),
+      },
+      {
+        cursor: 1,
+        shown: this.transferButtonContainer.visible,
+        text: i18next.t("modifierSelectUiHandler:manageItems"),
+      },
+      { cursor: 2, shown: this.checkButtonContainer.visible, text: i18next.t("modifierSelectUiHandler:checkTeam") },
+    ].filter(button => button.shown);
+    if (this.rerollCostText.visible && buttons[0]?.cursor === 0) {
+      buttons[0].text += ` ${this.rerollCostText.text}`;
+    }
+
+    let cursor: number | undefined;
+    if (this.rowCursor === 0) {
+      const index = buttons.findIndex(button => button.cursor === this.cursor);
+      cursor = index === -1 ? undefined : shop.length + rewards.length + index;
+    } else if (this.rowCursor === 1) {
+      cursor = shop.length + this.cursor;
+    } else {
+      // Row cursors count up from the bottom shop row
+      const shopRow = this.shopOptionsRows.length - (this.rowCursor - 1);
+      cursor = this.shopOptionsRows.slice(0, shopRow).flat().length + this.cursor;
+    }
+
+    return {
+      options: [...shop, ...rewards, ...buttons.map(button => button.text)],
+      ...(cursor === undefined ? {} : { cursor }),
+      groups: [
+        { count: shop.length, columns: this.shopOptionsRows[0]?.length ?? 1 },
+        { count: rewards.length, columns: rewards.length },
+        { count: buttons.length, columns: Math.max(1, buttons.length) },
+      ].filter(group => group.count > 0),
+    };
   }
 
   clear() {

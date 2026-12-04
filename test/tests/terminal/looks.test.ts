@@ -80,6 +80,54 @@ describe("Terminal client - screen looks", () => {
     });
   }
 
+  for (const look of LOOKS) {
+    it(`${look} draws a nine-column group as nine cells a row in 80 columns, keeping each cost`, () => {
+      const names = [
+        "이상해씨 1",
+        "파이리 1",
+        "꼬부기 1",
+        "캐터피 1",
+        "뿔충이 1",
+        "구구 1",
+        "꼬렛 1",
+        "깨비참 1",
+        "아보 1",
+      ];
+      const starters = [...names, ...names.map(name => name.replace(" 1", " 2"))];
+      const { prompt: _, ...noPrompt } = frame;
+      const grid: Frame = {
+        ...noPrompt,
+        field: [],
+        log: [],
+        options: [...starters, "랜덤", "시작"],
+        groups: [
+          { count: starters.length, columns: 9 },
+          { count: 2, columns: 1 },
+        ],
+        cursor: 10,
+      };
+      const lines = stripAnsi(renderLook(look, grid, labels, 80)).split("\n");
+      for (const line of lines) {
+        expect(displayWidth(line)).toBeLessThanOrEqual(80);
+      }
+      const firstRow = lines.find(line => line.includes("이상"));
+      expect(firstRow?.match(/ 1\b/g)).toHaveLength(9);
+      // The highlighted cell is the second one of the second row, and its full text is shown too
+      const secondRow = lines.find(line => line.includes("▶"));
+      expect(secondRow?.match(/ 2\b/g)).toHaveLength(9);
+      expect(secondRow?.split(/ 2\b/)[1]).toMatch(/^\s*▶/);
+      expect(lines.some(line => line.includes("파이리 2") && !line.includes("이상"))).toBe(true);
+    });
+
+    it(`${look} draws a two-column group such as the command menu as two rows of two`, () => {
+      const lines = stripAnsi(renderLook(look, { ...frame, groups: [{ count: 4, columns: 2 }] }, labels, 80)).split(
+        "\n",
+      );
+      expect(lines.some(line => line.includes("싸운다") && line.includes("볼"))).toBe(true);
+      expect(lines.some(line => line.includes("포켓몬") && line.includes("도망간다"))).toBe(true);
+    });
+  }
+
   it("panels titles the box Message, not the choices, while waiting for Enter", () => {
     const text = stripAnsi(
       renderLook("panels", { ...frame, waiting: true, prompt: "야생 구구는 쓰러졌다!" }, labels, 80),

@@ -37,8 +37,8 @@ import { dirname, join } from "node:path";
 import i18next from "i18next";
 import Phaser from "phaser";
 import BBCodeText from "phaser4-rex-plugins/plugins/bbcodetext";
-import { findOption } from "./find-option";
-import { type Frame, LOOKS, type LookName, renderLook } from "./looks";
+import { arrowToward, findOption, groupAround } from "./find-option";
+import { type Frame, LOOKS, type LookName, renderLook, stripAnsi } from "./looks";
 
 // Taken before the stand-in text objects replace them with loggers
 const realShowText = UI.prototype.showText;
@@ -92,8 +92,7 @@ const LABELS = {
     next: "▼ Space",
     noText: (mode: string) => `(${mode} has no text yet)`,
     keys: [
-      ["↑↓", "move"],
-      ["←→", "10 rows"],
+      ["↑↓←→", "move"],
       ["Space", "select"],
       ["Esc", "back"],
       ["/", "search"],
@@ -131,8 +130,7 @@ const LABELS = {
     next: "▼ Space",
     noText: (mode: string) => `(${mode} 화면은 아직 글자로 볼 수 없어요)`,
     keys: [
-      ["↑↓", "이동"],
-      ["←→", "10줄"],
+      ["↑↓←→", "이동"],
       ["Space", "선택"],
       ["Esc", "뒤로"],
       ["/", "검색"],
@@ -238,6 +236,7 @@ async function chooseLook(): Promise<LookName> {
           prompt: "이상해씨는 무엇을 할까?",
           options: ["싸운다", "볼", "포켓몬", "도망간다"],
           cursor: 0,
+          groups: [{ count: 4, columns: 2 }],
           details: [],
           waiting: false,
           footer: { kind: "keys", keys: labels.keys },
@@ -252,6 +251,7 @@ async function chooseLook(): Promise<LookName> {
           prompt: "What will Bulbasaur do?",
           options: ["Fight", "Ball", "Pokémon", "Run"],
           cursor: 0,
+          groups: [{ count: 4, columns: 2 }],
           details: [],
           waiting: false,
           footer: { kind: "keys", keys: labels.keys },
@@ -367,6 +367,7 @@ const buildFrame = (): Frame => {
     ...(message && (waiting || message !== log.at(-1)) ? { prompt: message } : {}),
     options: screen?.options ?? [],
     ...(screen?.cursor === undefined ? {} : { cursor: screen.cursor }),
+    ...(screen?.groups ? { groups: screen.groups } : {}),
     details: screen?.details ?? [],
     waiting,
     footer:
@@ -379,101 +380,46 @@ const buildFrame = (): Frame => {
 };
 
 /** The screen as plain text, without colour: for output written to a file, and what input scripts wait for */
-const render = (): string => {
-  const frame = buildFrame();
-  const lines = frame.field.map(
-    row =>
-      `${row.foe ? labels.foe : labels.you} ${row.name} Lv.${row.level}  HP ${row.hp}/${row.maxHp}`
-      + (row.status ? ` [${row.status}]` : ""),
-  );
-  lines.push("", ...frame.log.map(message => `  ${message}`), "");
-  if (frame.prompt) {
-    lines.push(frame.prompt);
-  }
-  // Long lists (hundreds of starters) show only the rows around the cursor; a screen without one is shown whole
-  const pageSize = frame.cursor === undefined ? frame.options.length : 15;
-  const first = Math.max(0, Math.min((frame.cursor ?? 0) - 7, frame.options.length - pageSize));
-  const shown = frame.options.slice(first, first + pageSize);
-  lines.push(...(first > 0 ? ["  …"] : []));
-  shown.forEach((option, i) => lines.push(`${first + i === frame.cursor ? ">" : " "} ${option}`));
-  lines.push(...(first + shown.length < frame.options.length ? ["  …"] : []));
-  lines.push(...frame.details.map(detail => `  [${detail}]`), ...(frame.waiting ? [labels.next] : []));
-  const { footer } = frame;
-  lines.push(
-    "",
-    footer.kind === "notice"
-      ? footer.text
-      : footer.kind === "search"
-        ? `${footer.label}: ${footer.query}█`
-        : footer.keys.map(([key, does]) => `${key} ${does}`).join(" · "),
-  );
-  return lines.join("\n");
-};
+const render = (): string => stripAnsi(renderLook(look, buildFrame(), labels, screenWidth()));
 
 /** What the player has typed after `/`, or `undefined` when not searching */
 let search: string | undefined;
 /** A one-off line shown in place of the key help until the next key */
 let notice: string | undefined;
 
-/**
- * Move the cursor to an option by pressing the game's arrow keys, the way a player would.
- * Going forward: try Right first (the next cell in a grid row), undoing it if it overshoots; then Down
- * (the next item in a list, or a whole row in a grid), walking back Left along the row if that overshoots.
- * Going back is the mirror image. Gives up when no key brings the cursor closer.
- * @returns Whether the cursor reached the target
- */
-const moveCursorTo = (target: number): boolean => {
-  const cursorNow = () => ui.getScreenText()?.cursor;
-  for (let rounds = 0; rounds < 200; rounds++) {
-    const from = cursorNow();
-    if (from === undefined || from === target) {
-      return from === target;
-    }
-    const forward = target > from;
-    const closer = (cursor: number | undefined) =>
-      cursor !== undefined && (forward ? cursor > from && cursor <= target : cursor < from && cursor >= target);
-    const along = forward ? Button.RIGHT : Button.LEFT;
-    const alongBack = forward ? Button.LEFT : Button.RIGHT;
+const ARROWS = { up: Button.UP, down: Button.DOWN, left: Button.LEFT, right: Button.RIGHT };
 
-    ui.processInput(along);
-    if (closer(cursorNow())) {
-      continue;
+/** Move the cursor to an option in its group by pressing the game's arrows, stopping when one does not move it */
+const walkTo = (target: number): void => {
+  for (let presses = 0; presses < 300; presses++) {
+    const screen = ui.getScreenText();
+    const from = screen?.cursor;
+    const arrow =
+      from === undefined ? undefined : arrowToward(screen?.groups, screen?.options?.length ?? 0, from, target);
+    if (arrow === undefined) {
+      return;
     }
-    if (cursorNow() !== from) {
-      ui.processInput(alongBack);
-      if (cursorNow() !== from) {
-        return false;
-      }
-    }
-
-    ui.processInput(forward ? Button.DOWN : Button.UP);
-    let now = cursorNow();
-    // A grid jumped a whole row past the target: walk back along the new row
-    while (now !== undefined && (forward ? now > target : now < target)) {
-      ui.processInput(alongBack);
-      const next = cursorNow();
-      if (next === now) {
-        break;
-      }
-      now = next;
-    }
-    if (!closer(now)) {
-      return false;
+    ui.processInput(ARROWS[arrow]);
+    if (ui.getScreenText()?.cursor === from) {
+      return;
     }
   }
-  return false;
 };
 
 /** Handle a key while searching: type, erase, Enter to jump to the next match, Esc to stop */
 const typeSearch = (key: string, query: string): void => {
   if (key === "\r") {
     search = undefined;
+    // Only the cursor's own group is searched: arrows lead around inside a group the way it is drawn
     const screen = ui.getScreenText();
-    const match = findOption(screen?.options ?? [], query, screen?.cursor ?? -1);
+    const options = screen?.options ?? [];
+    const cursor = screen?.cursor ?? -1;
+    const { start, count } = groupAround(screen?.groups, options.length, cursor);
+    const match = findOption(options.slice(start, start + count), query, cursor - start);
     if (match === undefined) {
       notice = labels.notFound(query);
     } else {
-      moveCursorTo(match);
+      walkTo(start + match);
     }
   } else if (key === "\u001b") {
     search = undefined;
@@ -511,12 +457,6 @@ const press = (key: string): boolean => {
   if (action === "quit") {
     return false;
   }
-  if ((action === Button.UP || action === Button.DOWN) && stepListCursor(action === Button.DOWN ? 1 : -1)) {
-    return true;
-  }
-  if ((action === Button.LEFT || action === Button.RIGHT) && stepListCursor(action === Button.RIGHT ? 10 : -10)) {
-    return true;
-  }
   // Enter starts the run from the starter screen, as in the game (Space and Z select there);
   // while a message there waits, Enter continues it like everywhere else
   if (key === "\r" && ui.mode === UiMode.STARTER_SELECT && !waitsToContinue()) {
@@ -525,42 +465,6 @@ const press = (key: string): boolean => {
   }
   if (action !== undefined) {
     ui.processInput(action);
-  }
-  return true;
-};
-
-/**
- * In the list the terminal draws, Up and Down move one row and Left and Right ten, even where the game
- * lays the options out as a grid (the starters, the 2×2 command menu), whose own Left and Right would
- * wrap around rows and jump to its side buttons. The classic look draws four or fewer options as the
- * game's grid, so there the game's own arrows already match.
- * @returns Whether the key was used here; when it was not, it goes to the game as usual
- */
-const stepListCursor = (step: number): boolean => {
-  const screen = ui.getScreenText();
-  const options = screen?.options ?? [];
-  if (screen?.cursor === undefined || (look === "classic" && options.length <= 4)) {
-    return false;
-  }
-  const starters = ui.mode === UiMode.STARTER_SELECT;
-  // shortcut: on the starter screen only the starters take list steps. The party (✓) and the Start and
-  // Random buttons after them sit outside the game's grid, and its arrows do not lead back from them the
-  // way they lead there; Enter starts the run and Esc drops the last party member instead
-  const last = starters ? options.findIndex(option => option.startsWith("✓ ")) : -1;
-  const end = starters ? (last === -1 ? options.length - 2 : last) - 1 : options.length - 1;
-  if (screen.cursor > end) {
-    return false;
-  }
-  const direction = Math.sign(step);
-  // A ten-row jump is ten one-row steps, so it lands where pressing Up or Down ten times would
-  for (let taken = 0; taken < Math.abs(step); taken++) {
-    const from = ui.getScreenText()?.cursor ?? -1;
-    const target = from + direction;
-    if (target < 0 || target > end || !moveCursorTo(target)) {
-      // At either end of the list the key does nothing here, except a single step outside the starter
-      // screen, which the game gets (a list there may wrap around, as the party screen does)
-      return taken > 0 || starters || Math.abs(step) > 1;
-    }
   }
   return true;
 };

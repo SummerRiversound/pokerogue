@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findOption } from "../../../scripts/terminal/find-option";
+import { arrowToward, findOption, groupAround } from "../../../scripts/terminal/find-option";
 
 describe("Terminal client - finding an option by name", () => {
   const options = ["이상해씨 3", "파이리 3", "꼬부기 3", "Pikachu 5", "-", "시작"];
@@ -18,5 +18,35 @@ describe("Terminal client - finding an option by name", () => {
   it("returns undefined when nothing matches or the query is blank", () => {
     expect(findOption(options, "뮤츠", 0)).toBeUndefined();
     expect(findOption(options, "  ", 0)).toBeUndefined();
+  });
+});
+
+describe("Terminal client - walking the cursor to a search match", () => {
+  // A nine-column grid of 22 starters (the last row holds four), then a column of three buttons
+  const groups = [
+    { count: 22, columns: 9 },
+    { count: 3, columns: 1 },
+  ];
+
+  it("finds the group an option is in, so a search stays inside the cursor's group", () => {
+    expect(groupAround(groups, 25, 4)).toEqual({ start: 0, count: 22, columns: 9 });
+    expect(groupAround(groups, 25, 23)).toEqual({ start: 22, count: 3, columns: 1 });
+    expect(groupAround(undefined, 6, 4)).toEqual({ start: 0, count: 6, columns: 1 });
+  });
+
+  it("goes up a row before across, and across before down, so it never steps past the short last row", () => {
+    // From the last row (column 1) to row 0 column 7: up first
+    expect(arrowToward(groups, 25, 19, 7)).toBe("up");
+    // From row 0 column 7 to the last row column 2: across first, then down
+    expect(arrowToward(groups, 25, 7, 20)).toBe("left");
+    expect(arrowToward(groups, 25, 2, 20)).toBe("down");
+    expect(arrowToward(groups, 25, 3, 4)).toBe("right");
+  });
+
+  it("goes up and down in a list, and gives up when the target is reached or in another group", () => {
+    expect(arrowToward(groups, 25, 22, 24)).toBe("down");
+    expect(arrowToward(groups, 25, 24, 22)).toBe("up");
+    expect(arrowToward(groups, 25, 5, 5)).toBeUndefined();
+    expect(arrowToward(groups, 25, 5, 23)).toBeUndefined();
   });
 });

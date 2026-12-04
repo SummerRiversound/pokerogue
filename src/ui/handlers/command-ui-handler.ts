@@ -199,7 +199,11 @@ export class CommandUiHandler extends UiHandler {
 
   // shortcut: the Terastallize button is not described yet, so its cursor position has no option; add it before shipping
   override getScreenText(): ScreenText {
-    return { options: CommandUiHandler.getCommandLabels(), cursor: this.getCursor() };
+    return {
+      options: CommandUiHandler.getCommandLabels(),
+      cursor: this.getCursor(),
+      groups: [{ count: 4, columns: 2 }],
+    };
   }
 
   canTera(): boolean {

@@ -19,6 +19,15 @@ export type Footer =
   | { kind: "search"; label: string; query: string; keys: [key: string, does: string][] }
   | { kind: "notice"; text: string };
 
+/** A run of options the game lays out together, as `columns` cells a row (1 for a list) */
+export interface OptionGroup {
+  /** How many of the frame's options, in order, belong to this group */
+  count: number;
+  columns: number;
+  /** The rows the game shows when it scrolls the group; every row otherwise */
+  shownRows?: { first: number; count: number };
+}
+
 /** Everything one screen shows, before it is given a look */
 export interface Frame {
   /** Facts for the top line (mode, wave, money) */
@@ -30,6 +39,8 @@ export interface Frame {
   prompt?: string;
   options: string[];
   cursor?: number;
+  /** How the options are laid out; without groups they are one list */
+  groups?: OptionGroup[];
   details: string[];
   /** Whether the game waits for Enter to go on */
   waiting: boolean;
@@ -199,16 +210,68 @@ const rule = (left: string, title: string | undefined, right: string, inner: num
   return `${border(`${left}─ `)}${bold(shown)} ${border(`${fill}${right}`)}`;
 };
 
+/** Cut a cell's text to `width`, keeping a last word with a number in it (a cost, a price) whole */
+function cutCell(text: string, width: number): string {
+  const [, name, tail] = /^(.*) (\S*\d\S*)$/.exec(text) ?? [];
+  if (displayWidth(text) <= width || tail === undefined || displayWidth(tail) + 3 > width) {
+    return cut(text, width);
+  }
+  return `${cut(name, width - displayWidth(tail) - 1)} ${tail}`;
+}
+
 /**
- * The option rows. While the game waits for Enter the options cannot be used, so they are all dimmed
- * and none is highlighted; otherwise `mark` draws each one.
+ * A group of two or more columns as rows of equal cells, the highlighted cell marked ▶; when that cell's text
+ * had to be cut, it follows in full on a line of its own.
+ */
+function gridRows(frame: Frame, group: OptionGroup, start: number, width: number): string[] {
+  const cellWidth = Math.floor(width / group.columns);
+  const allRows = Math.ceil(group.count / group.columns);
+  const { first, count } = group.shownRows ?? { first: 0, count: allRows };
+  const lines: string[] = first > 0 ? [dim("  …")] : [];
+  let cutText: string | undefined;
+  for (let row = first; row < Math.min(first + count, allRows); row++) {
+    const cells: string[] = [];
+    for (let col = 0; col < group.columns && row * group.columns + col < group.count; col++) {
+      const index = start + row * group.columns + col;
+      const text = frame.options[index];
+      const shown = fitPlain(cutCell(text, cellWidth - 1), cellWidth - 1);
+      if (frame.waiting) {
+        cells.push(dim(` ${shown}`));
+      } else if (index === frame.cursor) {
+        cells.push(selected(`▶${shown}`));
+        cutText = cutCell(text, cellWidth - 1) === text ? undefined : text;
+      } else {
+        cells.push(` ${shown}`);
+      }
+    }
+    lines.push(cells.join(""));
+  }
+  return [...lines, ...(first + count < allRows ? [dim("  …")] : []), ...(cutText ? [accent(` ▶ ${cutText}`)] : [])];
+}
+
+/**
+ * The option rows, group by group with a blank line between. A list is cut to the rows near the cursor.
+ * While the game waits for Enter the options cannot be used, so they are all dimmed and none is highlighted;
+ * otherwise `mark` draws each list row.
  */
 function optionRows(frame: Frame, width: number, mark: (text: string, isSelected: boolean) => string): string[] {
-  return visibleOptions(frame).map(entry => {
+  const listRow = (entry: number | "gap") => {
     if (entry === "gap") {
       return dim(fitPlain("  …", width));
     }
     return frame.waiting ? dim(`   ${frame.options[entry]}`) : mark(frame.options[entry], entry === frame.cursor);
+  };
+  if (!frame.groups) {
+    return visibleOptions(frame).map(listRow);
+  }
+  let start = 0;
+  return frame.groups.flatMap((group, i) => {
+    const rows =
+      group.columns > 1
+        ? gridRows(frame, group, start, width)
+        : Array.from({ length: group.count }, (_, row) => listRow(start + row));
+    start += group.count;
+    return i > 0 ? ["", ...rows] : rows;
   });
 }
 
@@ -323,18 +386,7 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
       }
       return isSelected ? selected(`▶${text}`) : ` ${text}`;
     };
-    // Four or fewer options sit in two columns, like the game's command box
-    const rows =
-      frame.options.length <= 4
-        ? Array.from({ length: Math.ceil(frame.options.length / 2) }, (_, r) =>
-            [0, 1]
-              .map(c => r * 2 + c)
-              .filter(i => i < frame.options.length)
-              .map(i => fitStyled(mark(frame.options[i], i === frame.cursor), Math.floor((inner - 2) / 2)))
-              .join(""),
-          )
-        : optionRows(frame, inner - 2, mark);
-    lines.push(...box([...rows, ...frame.details.map(detail => dim(`[${detail}]`))]));
+    lines.push(...box([...optionRows(frame, inner - 2, mark), ...frame.details.map(detail => dim(`[${detail}]`))]));
   }
   lines.push(footerLine(frame.footer));
   return lines.map(line => fitStyled(line, width).trimEnd()).join("\n");
