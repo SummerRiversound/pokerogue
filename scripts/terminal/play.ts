@@ -193,7 +193,8 @@ const restoreTerminal = () => {
     process.stdin.setRawMode(false);
   }
 };
-const screenWidth = () => Math.min(process.stdout.columns || 80, 100);
+// 140 columns fit the starter grid's nine cells with the longest names (12 columns) and their cost uncut
+const screenWidth = () => Math.min(process.stdout.columns || 80, 140);
 
 // The look: POKEROGUE_TERM_LOOK, else the one picked before, else asked for on a terminal (panels otherwise)
 const configPath = join(dirname(errorLog), "config.json");
