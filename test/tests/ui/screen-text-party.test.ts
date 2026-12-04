@@ -192,6 +192,9 @@ describe("UI - party screen text", () => {
     await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.SUMMARY));
     const summary = game.scene.ui.getScreenText();
     expect([...(summary?.options ?? []), ...(summary?.details ?? [])].join("\n")).not.toMatch(/description/);
+    // Nor a status label left with nothing after it
+    const statusLabel = game.scene.ui.getHandler()["statusLabel"].text;
+    expect([...(summary?.options ?? []), ...(summary?.details ?? [])].join("\n")).not.toContain(statusLabel);
 
     game.scene.ui.processInput(Button.CANCEL);
     await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.PARTY));
