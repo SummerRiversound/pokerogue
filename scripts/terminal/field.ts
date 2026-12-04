@@ -1,14 +1,19 @@
 /*
- * The battle field as the game shows it around the Pokémon: each one's info box (name, level, HP, status, types,
- * stat stages), the held items in the modifier bars, and the effects the arena flyout lists.
+ * The battle field as the game shows it around the Pokémon: each one's info box (name, gender, marks, level, HP,
+ * EXP, status, types, stat stages), the held items and party-wide items in the modifier bars, the foe's moves seen
+ * so far (the game's stats key flyout), and the effects the arena flyout lists.
  *
  * shortcut: the field is not described by `UI#getScreenText` yet, so it is read from the scene directly
  */
 
 import type { BattleScene } from "#app/battle-scene";
+import { getLevelRelExp } from "#data/exp";
+import { getGenderSymbol } from "#data/gender";
 import { getStatusEffectDescriptor } from "#data/status-effect";
 import { BATTLE_STATS, getStatKey } from "#enums/stat";
 import { StatusEffect } from "#enums/status-effect";
+import type { EnemyPokemon, Pokemon } from "#field/pokemon";
+import { modifierSortFunc, type PersistentModifier } from "#modifiers/modifier";
 import { getPokemonTypeLocaleKey } from "#utils/i18n";
 import i18next from "i18next";
 import type { FieldRow } from "./looks";
@@ -16,27 +21,85 @@ import type { FieldRow } from "./looks";
 /** A stat stage as the game counts it, signed: `+1`, `-2` */
 const signed = (stage: number) => (stage > 0 ? `+${stage}` : `${stage}`);
 
+/** An item as its modifier bar icon shows it: its name, and its stack when more than one */
+const itemText = (item: PersistentModifier) =>
+  item.stackCount > 1 ? `${item.type.name} ×${item.stackCount}` : item.type.name;
+
+/**
+ * The marks the info box draws by the name as icons: shiny (★), a fusion (⇄), a foe already caught (◓), and the
+ * Tera type once it has Terastallized
+ */
+function marksOf(pokemon: Pokemon, scene: BattleScene): string[] {
+  const caught = !pokemon.isPlayer() && !!scene.gameData.dexData[pokemon.species.speciesId]?.caughtAttr;
+  return [
+    ...(pokemon.isShiny() ? ["★"] : []),
+    ...(pokemon.isFusion(true) ? ["⇄"] : []),
+    ...(caught ? ["◓"] : []),
+    ...(pokemon.isTerastallized
+      ? [i18next.t("fightUiHandler:teraHover", { type: i18next.t(getPokemonTypeLocaleKey(pokemon.getTeraType())) })]
+      : []),
+  ];
+}
+
+/** How far a player's Pokémon is through its level, as its EXP bar shows it, from 0 to 1 */
+function expRatio(pokemon: Pokemon): number {
+  const levelExp = getLevelRelExp(pokemon.level + 1, pokemon.species.growthRate);
+  return levelExp > 0 ? Math.min(1, pokemon.levelExp / levelExp) : 0;
+}
+
+/** The foe's moves seen so far, with the PP left, as the stats key's flyout lists them */
+function revealedMoves(pokemon: Pokemon): string[] {
+  // Typed loosely: the flyout keeps its texts to itself, and they are stand-ins in a headless game
+  const flyout = (pokemon.getBattleInfo() as any)?.flyoutMenu;
+  const texts: { text?: string }[] = flyout?.flyoutText ?? [];
+  // A move not seen yet shows as ???, which says nothing here
+  return texts.map(text => text?.text?.replace(/\s+/g, " ").trim() ?? "").filter(text => text && text !== "???");
+}
+
 /** Describe the Pokémon on the field, foes first as the game places them above your side */
 export function describeField(scene: BattleScene): FieldRow[] {
   return [...scene.getField(true)]
     .sort((a, b) => Number(a.isPlayer()) - Number(b.isPlayer()))
-    .map(pokemon => ({
-      foe: !pokemon.isPlayer(),
-      name: pokemon.getNameToRender(),
-      level: pokemon.level,
-      hp: pokemon.hp,
-      maxHp: pokemon.getMaxHp(),
-      ...(pokemon.status && pokemon.status.effect !== StatusEffect.NONE
-        ? { status: getStatusEffectDescriptor(pokemon.status.effect) }
-        : {}),
-      types: pokemon.getTypes({ useIllusion: true }).map(type => i18next.t(getPokemonTypeLocaleKey(type))),
-      stages: BATTLE_STATS.filter(stat => pokemon.getStatStage(stat) !== 0).map(
-        stat => `${i18next.t(getStatKey(stat))} ${signed(pokemon.getStatStage(stat))}`,
-      ),
-      items: pokemon
-        .getHeldItems()
-        .map(item => (item.stackCount > 1 ? `${item.type.name} ×${item.stackCount}` : item.type.name)),
-    }));
+    .map(pokemon => {
+      const foe = !pokemon.isPlayer();
+      const marks = marksOf(pokemon, scene);
+      const moves = foe ? revealedMoves(pokemon) : [];
+      const bossSegments = foe ? (pokemon as EnemyPokemon).bossSegments : 0;
+      const segments = bossSegments > 1 ? bossSegments : 0;
+      return {
+        foe,
+        name: pokemon.getNameToRender(),
+        ...(getGenderSymbol(pokemon.gender) ? { gender: getGenderSymbol(pokemon.gender) } : {}),
+        ...(marks.length > 0 ? { marks } : {}),
+        level: pokemon.level,
+        hp: pokemon.hp,
+        maxHp: pokemon.getMaxHp(),
+        ...(segments ? { segments } : {}),
+        ...(foe ? {} : { exp: expRatio(pokemon) }),
+        ...(pokemon.status && pokemon.status.effect !== StatusEffect.NONE
+          ? { status: getStatusEffectDescriptor(pokemon.status.effect) }
+          : {}),
+        types: pokemon.getTypes({ useIllusion: true }).map(type => i18next.t(getPokemonTypeLocaleKey(type))),
+        stages: BATTLE_STATS.filter(stat => pokemon.getStatStage(stat) !== 0).map(
+          stat => `${i18next.t(getStatKey(stat))} ${signed(pokemon.getStatStage(stat))}`,
+        ),
+        items: pokemon.getHeldItems().map(itemText),
+        ...(moves.length > 0 ? { moves } : {}),
+      };
+    });
+}
+
+/** Each side's items that belong to no one Pokémon (charms, lures, the EXP Share), as its modifier bar shows them */
+export function describeSideItems(scene: BattleScene): { you: string[]; foe: string[] } {
+  const side = (player: boolean) =>
+    scene
+      .findModifiers(
+        item => (item as PersistentModifier).isIconVisible() && !(item as { pokemonId?: number }).pokemonId,
+        player,
+      )
+      .sort(modifierSortFunc)
+      .map(item => itemText(item as PersistentModifier));
+  return { you: side(true), foe: side(false) };
 }
 
 /** The effects on the field (weather, terrain, each side's), as the arena flyout lists them */

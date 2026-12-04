@@ -44,10 +44,10 @@ import { dirname, join } from "node:path";
 import i18next from "i18next";
 import Phaser from "phaser";
 import BBCodeText from "phaser4-rex-plugins/plugins/bbcodetext";
-import { describeEffects, describeField } from "./field";
+import { describeEffects, describeField, describeSideItems } from "./field";
 import { arrowsByPosition, arrowToward, findOption, groupAround } from "./find-option";
 import { type Frame, LOOKS, type LookName, type OptionHit, renderLook, renderLookWithHits, stripAnsi } from "./looks";
-import { addMissingSetters } from "./stand-ins";
+import { addMissingSetters, measureFramelessSprites } from "./stand-ins";
 import { createTimedTweens } from "./timed-tweens";
 
 // Taken before the stand-in text objects replace them with loggers
@@ -114,6 +114,7 @@ const LABELS = {
     ] as [string, string][],
     you: "You",
     foe: "Foe",
+    moves: "Moves",
     next: "▼ Space",
     noText: (mode: string) => `(${mode} has no text yet)`,
     keys: [
@@ -152,6 +153,7 @@ const LABELS = {
     ] as [string, string][],
     you: "나",
     foe: "상대",
+    moves: "기술",
     next: "▼ Space",
     noText: (mode: string) => `(${mode} 화면은 아직 글자로 볼 수 없어요)`,
     keys: [
@@ -219,8 +221,11 @@ const restoreTerminal = () => {
     process.stdin.setRawMode(false);
   }
 };
-// 160 columns fit the starter grid's nine cells and the party column beside it with the longest names (12 columns) uncut
-const screenWidth = () => Math.min(process.stdout.columns || 80, 160);
+// 160 columns fit the starter grid's nine cells and the party column beside it with the longest names (12 columns) uncut.
+// POKEROGUE_TERM_COLUMNS sets the width where the terminal gives none (output written to a file)
+const screenWidth = () => Math.min(process.stdout.columns || Number(process.env.POKEROGUE_TERM_COLUMNS) || 80, 160);
+/** Whether output written to a file keeps its colours (POKEROGUE_TERM_ANSI=1), to see a run's frames as drawn */
+const fileColours = process.env.POKEROGUE_TERM_ANSI === "1";
 
 // The look: POKEROGUE_TERM_LOOK, else the one picked before, else asked for on a terminal (panels otherwise)
 const configPath = join(dirname(errorLog), "config.json");
@@ -325,6 +330,7 @@ BBCodeText.prototype.resize = () => null as any;
 Phaser.GameObjects.Image = MockImage as any;
 // The game's tweens reach setters the tests never do (every stand-in class derives from one of these)
 addMissingSetters(MockContainer, MockGraphics, MockRectangle, MockSprite, MockText, MockTexture);
+measureFramelessSprites(Phaser.GameObjects.Sprite);
 
 /** Whether a tutorial is running: the game dims the screen behind it with an overlay */
 const tutorialShowing = (on: UI): boolean =>
@@ -421,7 +427,7 @@ const buildFrame = (): Frame => {
   return {
     status: battle ? [`${i18next.t("menu:wave")} ${battle.waveIndex}`, `₽${scene.money.toLocaleString()}`] : [],
     field: describeField(scene),
-    ...(battle ? { effects: describeEffects(scene) } : {}),
+    ...(battle ? { effects: describeEffects(scene), sideItems: describeSideItems(scene) } : {}),
     log: moveToPrompt ? log.slice(-7, -1) : log.slice(-6),
     ...(message ? { prompt: screen?.typed ?? message } : {}),
     options: screen?.options ?? [],
@@ -609,7 +615,7 @@ const draw = () => {
     // The frame is written from the top-left corner, so its lines are the screen's rows
     shownHits = drawn.hits;
   } else {
-    frame = render();
+    frame = fileColours ? renderLook(look, buildFrame(), labels, screenWidth()) : render();
   }
   if (frame !== last) {
     last = frame;

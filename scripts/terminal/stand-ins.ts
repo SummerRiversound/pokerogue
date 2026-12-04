@@ -22,3 +22,32 @@ export function addMissingSetters(...classes: (abstract new (...args: any[]) => 
     Object.setPrototypeOf(prototype, fallback);
   }
 }
+
+/**
+ * A Phaser sprite the game builds itself (`new Phaser.GameObjects.Sprite`, as the achievements header's key icon is)
+ * has no frame in a headless game, so reading or setting its display size throws. Such a sprite measures 0, as the
+ * stand-ins do, and setting its size does nothing.
+ */
+export function measureFramelessSprites(sprite: { prototype: object }): void {
+  for (const key of ["displayWidth", "displayHeight"]) {
+    let owner: object | null = sprite.prototype;
+    while (owner && !Object.hasOwn(owner, key)) {
+      owner = Object.getPrototypeOf(owner);
+    }
+    const size = owner && Object.getOwnPropertyDescriptor(owner, key);
+    if (!size?.get) {
+      continue;
+    }
+    Object.defineProperty(sprite.prototype, key, {
+      configurable: true,
+      get(this: { frame?: unknown }) {
+        return this.frame ? size.get?.call(this) : 0;
+      },
+      set(this: { frame?: unknown }, value: number) {
+        if (this.frame) {
+          size.set?.call(this, value);
+        }
+      },
+    });
+  }
+}

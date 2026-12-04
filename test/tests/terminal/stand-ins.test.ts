@@ -1,5 +1,8 @@
+import { UiMode } from "#enums/ui-mode";
+import { GameManager } from "#test/framework/game-manager";
+import Phaser from "phaser";
 import { describe, expect, it } from "vitest";
-import { addMissingSetters } from "../../../scripts/terminal/stand-ins";
+import { addMissingSetters, measureFramelessSprites } from "../../../scripts/terminal/stand-ins";
 
 describe("Terminal client - stand-in game objects", () => {
   it("lets the game call a setter a stand-in lacks, and keeps the ones it has", () => {
@@ -20,5 +23,15 @@ describe("Terminal client - stand-in game objects", () => {
     expect(sprite.x).toBe(3);
     expect(sprite).toBeInstanceOf(Stand);
     expect((sprite as Record<string, unknown>).notASetter).toBeUndefined();
+  });
+
+  it("opens the achievements, whose header icon is a sprite with no frame in a headless game", async () => {
+    const game = new GameManager(new Phaser.Game({ type: Phaser.HEADLESS }));
+    await game.runToTitle();
+    measureFramelessSprites(Phaser.GameObjects.Sprite);
+
+    await game.scene.ui.setOverlayMode(UiMode.ACHIEVEMENTS);
+
+    expect(game.scene.ui.getScreenText()?.options?.length).toBeGreaterThan(0);
   });
 });

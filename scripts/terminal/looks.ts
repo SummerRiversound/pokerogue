@@ -7,9 +7,17 @@
 export interface FieldRow {
   foe: boolean;
   name: string;
+  /** ♂ or ♀, drawn right after the name as the game does; none for a genderless Pokémon */
+  gender?: string;
+  /** What the info box shows by the name as icons: shiny ★, fusion ⇄, a foe already caught ◓, the Tera type */
+  marks?: string[];
   level: number;
   hp: number;
   maxHp: number;
+  /** A boss's HP bar is split into this many segments, each a shield the foe loses in turn */
+  segments?: number;
+  /** How far through its level a player's Pokémon is, 0 to 1, as its EXP bar shows */
+  exp?: number;
   status?: string;
   /** Its types, as its info box shows them */
   types?: string[];
@@ -17,6 +25,8 @@ export interface FieldRow {
   stages?: string[];
   /** The items it holds, as the modifier bar shows them */
   items?: string[];
+  /** A foe's moves seen so far with their PP left, as the game's stats key flyout shows them */
+  moves?: string[];
 }
 
 /** What the bottom line shows: key help, the search being typed, or a one-off notice */
@@ -46,6 +56,8 @@ export interface Frame {
   field: FieldRow[];
   /** What the arena flyout lists: the weather, the terrain and each side's effects, one line per side */
   effects?: string[];
+  /** Each side's items that belong to no one Pokémon (charms, lures), as the modifier bars show them */
+  sideItems?: { you: string[]; foe: string[] };
   /** Recent messages, oldest first */
   log: string[];
   /** What the message box shows, as far as it is typed out, or the question the options answer */
@@ -76,6 +88,8 @@ export interface LookLabels {
   you: string;
   foe: string;
   next: string;
+  /** Heads a foe's moves seen so far */
+  moves?: string;
 }
 
 export const LOOKS = ["panels", "minimal", "classic"] as const;
@@ -143,23 +157,39 @@ const fitPlain = (text: string, width: number) => {
   return shown + " ".repeat(Math.max(0, width - displayWidth(shown)));
 };
 
-/** HP as a 10-cell bar, coloured as the game colours it: green above half, yellow above a quarter, red below */
-function hpBar(hp: number, maxHp: number): { bar: string; numbers: string } {
-  const ratio = maxHp > 0 ? hp / maxHp : 0;
+/**
+ * HP as a 10-cell bar, coloured as the game colours it: green above half, yellow above a quarter, red below. A
+ * boss's bar is cut into its segments by `│`. Only your own Pokémon show their HP as numbers, as in the game.
+ */
+function hpBar(row: FieldRow): { bar: string; numbers: string } {
+  const ratio = row.maxHp > 0 ? row.hp / row.maxHp : 0;
   const filled = Math.min(10, Math.max(0, Math.ceil(ratio * 10)));
   const color = ratio > 0.5 ? "32" : ratio > 0.25 ? "33" : "31";
+  const segments = row.segments ?? 1;
+  const dividers = new Set(Array.from({ length: segments - 1 }, (_, i) => Math.round(((i + 1) * 10) / segments)));
+  const cells = Array.from({ length: 10 }, (_, i) => (i < filled ? style(color, "█") : dim("░")));
   return {
-    bar: style(color, "█".repeat(filled)) + dim("░".repeat(10 - filled)),
-    numbers: style(color, `${hp}/${maxHp}`),
+    bar: cells.map((cell, i) => (dividers.has(i) ? `${border("│")}${cell}` : cell)).join(""),
+    numbers: row.foe ? "" : style(color, `${row.hp}/${row.maxHp}`),
   };
 }
+
+/** The EXP bar under a player's Pokémon's HP, five cells */
+const expBar = (exp: number) => {
+  const filled = Math.min(5, Math.round(exp * 5));
+  return `${dim("EXP")} ${style("36", "▰".repeat(filled))}${dim("▱".repeat(5 - filled))}`;
+};
+
+/** The name as the info box shows it: the name, ♂/♀ right after it, then its marks */
+const nameText = (row: FieldRow) =>
+  `${row.name}${row.gender ?? ""}${row.marks?.length ? ` ${row.marks.join(" ")}` : ""}`;
 
 /** A Pokémon's types joined as one word, `풀·독` */
 const typesText = (row: FieldRow) => (row.types ?? []).join("·");
 
 /** How wide the field's columns are: the longest name and the longest types, within limits */
 const fieldColumns = (field: FieldRow[]) => ({
-  name: Math.min(12, Math.max(...field.map(row => displayWidth(row.name)), 4)),
+  name: Math.min(16, Math.max(...field.map(row => displayWidth(nameText(row))), 4)),
   types: Math.min(14, Math.max(...field.map(row => displayWidth(typesText(row))), 0)),
 });
 
@@ -168,17 +198,31 @@ const fieldColumns = (field: FieldRow[]) => ({
  * stages (raised in green, lowered in red) and held items
  */
 const fieldLines = (row: FieldRow, labels: LookLabels, columns: { name: number; types: number }): string[] => {
-  const { bar, numbers } = hpBar(row.hp, row.maxHp);
+  const { bar, numbers } = hpBar(row);
   const side = dim(fitPlain(row.foe ? labels.foe : labels.you, 4));
   const status = row.status ? ` ${style("35", row.status)}` : "";
   const types = columns.types > 0 ? ` ${accent(fitPlain(typesText(row), columns.types))}` : "";
   const level = fitPlain(`Lv.${row.level}`, 6);
+  const exp = row.exp === undefined ? "" : `  ${expBar(row.exp)}`;
   const extras = extraText(row);
+  const moves = movesText(row, labels);
   return [
-    `${side} ${bold(fitPlain(row.name, columns.name))} ${level}${types}  ${bar} ${numbers}${status}`,
+    `${side} ${bold(fitPlain(nameText(row), columns.name))} ${level}${types}  ${bar}${numbers ? ` ${fitStyled(numbers, 7)}` : ""}${status}${exp}`,
     ...(extras ? [`     ${extras}`] : []),
+    ...(moves ? [`     ${moves}`] : []),
   ];
 };
+
+/** A foe's moves seen so far, after the label that heads them, or "" when none is seen yet */
+const movesText = (row: FieldRow, labels: LookLabels): string =>
+  row.moves?.length ? `${dim(`${labels.moves ?? "Moves"}:`)} ${row.moves.join(dim(" · "))}` : "";
+
+/** Each side's items that belong to no one Pokémon, a line per side that has any */
+const sideItemLines = (frame: Frame, labels: LookLabels): string[] =>
+  (["foe", "you"] as const).flatMap(side => {
+    const items = frame.sideItems?.[side] ?? [];
+    return items.length > 0 ? [`${dim(fitPlain(labels[side], 4))} ${dim(items.join(", "))}`] : [];
+  });
 
 /** A Pokémon's stat stages and held items on one line, or "" when it has neither */
 const extraText = (row: FieldRow): string => {
@@ -419,7 +463,11 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
   if (frame.field.length > 0) {
     sections.push([
       labels.battle,
-      [...frame.field.flatMap(row => fieldLines(row, labels, columns)), ...effectLines(frame)].map(dimmed),
+      [
+        ...frame.field.flatMap(row => fieldLines(row, labels, columns)),
+        ...sideItemLines(frame, labels),
+        ...effectLines(frame),
+      ].map(dimmed),
     ]);
   }
   if (frame.log.length > 0) {
@@ -470,9 +518,11 @@ function minimal(frame: Frame, labels: LookLabels, width: number): string {
   const lines = [dimmed(`${bold(accent(labels.title))} ${dim(frame.status.join(" · "))}`), ""];
   if (frame.field.length > 0) {
     lines.push(
-      ...[...frame.field.flatMap(row => fieldLines(row, labels, columns)), ...effectLines(frame)].map(line =>
-        dimmed(`  ${line}`),
-      ),
+      ...[
+        ...frame.field.flatMap(row => fieldLines(row, labels, columns)),
+        ...sideItemLines(frame, labels),
+        ...effectLines(frame),
+      ].map(line => dimmed(`  ${line}`)),
       "",
     );
   }
@@ -506,17 +556,17 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
   const dimmed = behind(frame);
   const lines: string[] = [];
   for (const row of frame.field) {
-    const { bar, numbers } = hpBar(row.hp, row.maxHp);
+    const { bar, numbers } = hpBar(row);
     const types = row.types?.length ? ` ${accent(typesText(row))}` : "";
-    const nameLine = `${bold(row.name)} ${dim(`Lv.${row.level}`)}${types}${row.status ? ` ${style("35", row.status)}` : ""}`;
-    const hpLine = `${dim("HP")} ${bar} ${numbers}`;
-    const extras = extraText(row);
+    const nameLine = `${bold(nameText(row))} ${dim(`Lv.${row.level}`)}${types}${row.status ? ` ${style("35", row.status)}` : ""}`;
+    const hpLine = `${dim("HP")} ${bar}${numbers ? ` ${numbers}` : ""}${row.exp === undefined ? "" : `  ${expBar(row.exp)}`}`;
+    const extras = [extraText(row), movesText(row, labels)].filter(Boolean);
     // Foes stand on the right, as on the game's field, their info box as wide as its widest line
-    const boxWidth = Math.max(displayWidth(nameLine), displayWidth(hpLine), displayWidth(extras));
+    const boxWidth = Math.max(...[nameLine, hpLine, ...extras].map(displayWidth));
     const indent = row.foe ? " ".repeat(Math.max(2, width - 2 - boxWidth)) : "  ";
-    lines.push(dimmed(indent + nameLine), dimmed(indent + hpLine), ...(extras ? [dimmed(indent + extras)] : []));
+    lines.push(dimmed(indent + nameLine), dimmed(indent + hpLine), ...extras.map(extra => dimmed(indent + extra)));
   }
-  lines.push(...effectLines(frame).map(line => dimmed(` ${line}`)));
+  lines.push(...[...sideItemLines(frame, labels), ...effectLines(frame)].map(line => dimmed(` ${line}`)));
   lines.push(dim(` ${[labels.title, ...frame.status].join(" · ")}`));
 
   const box = (rows: string[]) => [
