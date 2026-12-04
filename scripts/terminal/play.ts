@@ -33,6 +33,7 @@ import { SUPPORTED_LANGUAGE_ENTRIES } from "#system/supported-languages";
 import { GameWrapper } from "#test/framework/game-wrapper";
 import { MockClock } from "#test/mocks/mock-clock";
 import { MockImage } from "#test/mocks/mocks-container/mock-image";
+import { AwaitableUiHandler } from "#ui/awaitable-ui-handler";
 import { UI } from "#ui/ui";
 import fs from "node:fs";
 import { dirname, join } from "node:path";
@@ -317,20 +318,26 @@ BBCodeText.prototype.destroy = () => null;
 BBCodeText.prototype.resize = () => null as any;
 Phaser.GameObjects.Image = MockImage as any;
 
+/** Whether a tutorial is running: the game dims the screen behind it with an overlay */
+const tutorialShowing = (on: UI): boolean =>
+  on.handlers.some(handler => handler instanceof AwaitableUiHandler && handler.tutorialActive);
+
+/** The battle log: what happened, without the tutorials and dialogue shown in between */
 const log: string[] = [];
-// Keep the real message functions, and record every message as it is shown
+// Keep the real message functions (the stand-in text objects replace them with loggers), and record each message
+// as it is shown; dialogue (a speaker's lines, tutorials) is never recorded
 const logged = <F extends (text: string, ...rest: any[]) => void>(fn: F) =>
   function (this: UI, text: string, ...rest: any[]) {
     const message = cleanMessage(text);
     // A message with `$` page breaks comes back here once per page; log the pages, not the whole
-    if (message && !text.includes("$") && log.at(-1) !== message) {
+    if (message && !text.includes("$") && log.at(-1) !== message && !tutorialShowing(this)) {
       log.push(message);
     }
     return fn.call(this, text, ...rest);
   };
 for (const [name, fn] of [
   ["showText", logged(realShowText)],
-  ["showDialogue", logged(realShowDialogue)],
+  ["showDialogue", realShowDialogue],
 ] as const) {
   Object.defineProperty(UI.prototype, name, { get: () => fn, set: () => {}, configurable: true });
 }
@@ -410,6 +417,8 @@ const buildFrame = (): Frame => {
     ...(screen?.groups ? { groups: screen.groups } : {}),
     details: screen?.details ?? [],
     waiting,
+    ...(screen?.nameplate ? { nameplate: screen.nameplate } : {}),
+    ...(tutorialShowing(ui) ? { dimmed: true } : {}),
     footer:
       search === undefined
         ? notice
