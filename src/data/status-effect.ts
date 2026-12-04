@@ -103,7 +103,8 @@ export function getStatusEffectHealText(statusEffect: StatusEffect, pokemonNameW
  */
 // TODO: Change parameter type to Exclude<StatusEffect, StatusEffect.NONE | StatusEffect.FAINT>
 export function getStatusEffectDescriptor(statusEffect: StatusEffect): string {
-  if (statusEffect === StatusEffect.NONE) {
+  // Fainting has no status words in the locales (empty HP says it), like having no status at all
+  if (statusEffect === StatusEffect.NONE || statusEffect === StatusEffect.FAINT) {
     return "";
   }
 

@@ -1,4 +1,5 @@
 import { allMoves } from "#data/data-lists";
+import { Status } from "#data/status-effect";
 import { AbilityId } from "#enums/ability-id";
 import { BerryType } from "#enums/berry-type";
 import { Button } from "#enums/buttons";
@@ -173,6 +174,27 @@ describe("UI - party screen text", () => {
     const [lead] = game.scene.getPlayerParty();
     expect(options[0]).toMatch(new RegExp(`^${lead.name} Lv\\.${lead.level}\\b`));
 
+    await backToCommand();
+  });
+
+  it("shows a fainted member by its empty HP, with no status text the game has no words for", async () => {
+    game.override.battleStyle("single");
+    await game.classicMode.startBattle(...SPECIES);
+    const fainted = game.scene.getPlayerParty()[1];
+    fainted.hp = 0;
+    fainted.status = new Status(StatusEffect.FAINT);
+    await openParty();
+
+    const row = (game.scene.ui.getScreenText()?.options ?? []).find(option => option.startsWith(`${fainted.name} `));
+    expect(row).toMatch(new RegExp(` 0/${fainted.getMaxHp()}$`));
+
+    await game.scene.ui.setOverlayMode(UiMode.SUMMARY, fainted);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.SUMMARY));
+    const summary = game.scene.ui.getScreenText();
+    expect([...(summary?.options ?? []), ...(summary?.details ?? [])].join("\n")).not.toMatch(/description/);
+
+    game.scene.ui.processInput(Button.CANCEL);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.PARTY));
     await backToCommand();
   });
 
