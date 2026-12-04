@@ -19,6 +19,7 @@ import type {
 import { MessageUiHandler } from "#ui/message-ui-handler";
 import { RunDisplayMode } from "#ui/run-info-ui-handler";
 import { addTextObject } from "#ui/text";
+import { type ScreenText, stripScreenTextFormatting } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { fixedInt, formatLargeNumber, getPlayTimeString } from "#utils/common";
 import i18next from "i18next";
@@ -454,6 +455,28 @@ export class SaveSlotSelectUiHandler extends MessageUiHandler {
     return changed;
   }
 
+  /**
+   * Describe the five slots as the list the game scrolls through two at a time, each by its first lines, with
+   * the rest of the highlighted slot's lines beside
+   */
+  public override getScreenText(): ScreenText {
+    const cursor = this.cursor + this.scrollCursor;
+    const lines = this.sessionSlots.map(slot => slot.getScreenText());
+    return {
+      ...super.getScreenText(),
+      options: lines.map(slotLines => slotLines.slice(0, 2).join(" · ")),
+      cursor,
+      details: lines[cursor]?.slice(2) ?? [],
+      groups: [
+        {
+          count: this.sessionSlots.length,
+          columns: 1,
+          shownRows: { first: this.scrollCursor, count: SLOTS_ON_SCREEN },
+        },
+      ],
+    };
+  }
+
   clear() {
     super.clear();
     this.saveSlotSelectContainer.setVisible(false);
@@ -483,6 +506,8 @@ class SessionSlot extends Phaser.GameObjects.Container {
   public malformed: boolean;
   private slotWindow: Phaser.GameObjects.NineSlice;
   private loadingLabel: Phaser.GameObjects.Text;
+  /** The lines of text shown once the save has loaded, top to bottom */
+  private readonly dataLabels: Phaser.GameObjects.Text[] = [];
   public saveData: SessionSaveData;
 
   constructor(slotId: number) {
@@ -555,11 +580,13 @@ class SessionSlot extends Phaser.GameObjects.Container {
     if (hasName) {
       const nameLabel = addTextObject(8, 5, data.name, TextStyle.WINDOW);
       this.add(nameLabel);
+      this.dataLabels.push(nameLabel);
     } else {
       const fallbackName = this.decideFallback(data);
       await globalScene.gameData.renameSession(this.slotId, fallbackName);
       const nameLabel = addTextObject(8, 5, fallbackName, TextStyle.WINDOW);
       this.add(nameLabel);
+      this.dataLabels.push(nameLabel);
     }
 
     const gameModeLabel = addTextObject(
@@ -575,6 +602,7 @@ class SessionSlot extends Phaser.GameObjects.Container {
 
     const playTimeLabel = addTextObject(8, 47, getPlayTimeString(data.playTime), TextStyle.WINDOW);
     this.add(playTimeLabel);
+    this.dataLabels.push(gameModeLabel, timestampLabel, playTimeLabel);
 
     const pokemonIconsContainer = globalScene.add.container(144, 16);
     data.party.forEach((p: PokemonData, i: number) => {
@@ -621,6 +649,12 @@ class SessionSlot extends Phaser.GameObjects.Container {
     }
 
     this.add(modifierIconsContainer);
+  }
+
+  /** @returns The slot's lines of text top to bottom: its run's name, mode and wave, date and play time, or why there is none */
+  getScreenText(): string[] {
+    const lines = this.dataLabels.length > 0 ? this.dataLabels : [this.loadingLabel];
+    return lines.map(label => stripScreenTextFormatting(label.text));
   }
 
   load(): Promise<boolean> {

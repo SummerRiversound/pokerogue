@@ -10,6 +10,7 @@ import { MessageUiHandler } from "#ui/message-ui-handler";
 import { ScrollBar } from "#ui/scroll-bar";
 import { TabMenu } from "#ui/tab-menu";
 import { addTextObject, getTextColor } from "#ui/text";
+import { type ScreenText, stripScreenTextFormatting } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { hasTouchscreen } from "#utils/app-utils";
 import { capitalizeFirstLetter } from "#utils/strings";
@@ -501,6 +502,32 @@ export class BaseSettingsUiHandler extends MessageUiHandler {
         option.setVisible(visible);
       }
     }
+  }
+
+  /**
+   * Describe the settings as the list of rows the game scrolls through, each row with all its values and the
+   * chosen one in brackets (Left/Right move the brackets), under the tabs when no message is shown.
+   */
+  public override getScreenText(): ScreenText {
+    const rows = this.settingLabels.map((label, s) => {
+      const values = this.optionValueLabels[s].map((value, o) => {
+        const text = stripScreenTextFormatting(value.text);
+        return o === this.optionCursors[s] ? `[${text}]` : text;
+      });
+      return `${stripScreenTextFormatting(label.text)}: ${values.join(" ")}`;
+    });
+    const { message } = super.getScreenText() ?? {};
+    // Up from the top of a list shorter than the window scrolls it below zero, still showing every row
+    const shownRows = {
+      first: Math.max(0, this.scrollCursor),
+      count: this.rowsToDisplay + Math.min(0, this.scrollCursor),
+    };
+    return {
+      message: message || this.tabMenu.getScreenText(),
+      options: rows,
+      cursor: this.cursor + this.scrollCursor,
+      groups: [{ count: rows.length, columns: 1, shownRows }],
+    };
   }
 
   /**
