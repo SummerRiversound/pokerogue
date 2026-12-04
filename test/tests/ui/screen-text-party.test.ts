@@ -428,7 +428,11 @@ describe("UI - party screen text", () => {
       const handler = await openSummary();
 
       const profile = game.scene.ui.getScreenText()?.details ?? [];
-      expect(profile).toContain("Type/ Grass Poison");
+      // The game's "label/" pairs read as label and value, and the trainer's ID stays apart from the name
+      expect(profile).toContain("Type: Grass Poison");
+      expect(profile.find(line => line.startsWith("OT:"))).toMatch(/^OT: \S+ · ID No\.\d+$/);
+      // The screen's header repeats the first tab's name; the tabs name the pages
+      expect(profile).not.toContain("Pokémon Info");
       // The dex number says what it is, as the Pokédex does
       expect(profile).toContain("No. 0001");
       // Numbers the game marks with an icon or a pixel-text label say what they are
@@ -439,7 +443,7 @@ describe("UI - party screen text", () => {
       expect(profile).toContain("Ability: Ball Fetch");
       expect(profile.some(line => /^Status poisoning\b/.test(line))).toBe(true);
       // The trainer, the ability and the memo are rows of their own
-      expect(profile.find(line => line.startsWith("OT/"))).not.toMatch(/Ball Fetch|nature/);
+      expect(profile.find(line => line.startsWith("OT:"))).not.toMatch(/Ball Fetch|nature/);
       // The move info box belongs to the moves page
       expect(profile.join(" ")).not.toContain("Power");
 
