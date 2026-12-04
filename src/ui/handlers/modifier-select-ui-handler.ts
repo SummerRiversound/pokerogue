@@ -768,15 +768,16 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
       cursor = shopRows.slice(0, shopRow).flat().length + this.cursor;
     }
 
-    const rarities = this.options.flatMap(({ modifierTypeOption: { type } }) =>
-      type?.tier === undefined
+    // The rarity the highlighted reward's colour shows
+    const highlighted = this.rowCursor === 1 ? this.options[this.cursor]?.modifierTypeOption.type : undefined;
+    const rarity =
+      highlighted?.tier === undefined
         ? []
-        : [`${type.name}: ${i18next.t(`modifier:tier.${ModifierTier[type.tier].toLowerCase()}`)}`],
-    );
+        : [`${highlighted.name}: ${i18next.t(`modifier:tier.${ModifierTier[highlighted.tier].toLowerCase()}`)}`];
     const luck = `${i18next.t("common:luckIndicator")} ${getLuckString(getPartyLuckValue(globalScene.getPlayerParty()))}`;
     return {
       options: [...shop, ...rewards, ...(anyButton ? buttons.map(({ text }) => text) : [])],
-      details: [...(rarities.length > 0 ? [rarities.join(" · ")] : []), luck],
+      details: [...rarity, luck],
       ...(cursor === undefined ? {} : { cursor }),
       groups: [
         ...shopRows.map(row => ({ count: row.length, columns: row.length })),
