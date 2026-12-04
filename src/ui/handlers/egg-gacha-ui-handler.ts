@@ -10,10 +10,11 @@ import { EggTier } from "#enums/egg-type";
 import { GachaType } from "#enums/gacha-types";
 import { TextStyle } from "#enums/text-style";
 import { VoucherType } from "#enums/voucher-type";
-import { getVoucherTypeIcon } from "#system/voucher";
+import { getVoucherTypeIcon, getVoucherTypeName } from "#system/voucher";
 import type { ShowTextOptions } from "#types/ui-types";
 import { MessageUiHandler } from "#ui/message-ui-handler";
 import { addTextObject, getEggTierTextTint, getTextStyleOptions } from "#ui/text";
+import { type ScreenText, stripScreenTextFormatting } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { fixedInt, randSeedShuffle } from "#utils/common";
 import { getEnumValues } from "#utils/enums";
@@ -731,6 +732,53 @@ export class EggGachaUiHandler extends MessageUiHandler {
       case 4:
         return [VoucherType.GOLDEN, 1, 25];
     }
+  }
+
+  /**
+   * Describe the machines as a row (Left/Right slides between them, the shown one in brackets) above the pull window
+   * (Up/Down), or, after a pull, the eggs in the summary's rows of five. The game keeps two cursors here; only the
+   * pull window's is the screen's cursor.
+   */
+  public override getScreenText(): ScreenText | undefined {
+    const vouchers = getEnumValues(VoucherType).map(
+      type => `${getVoucherTypeName(type)} ${globalScene.gameData.voucherCounts[type]}`,
+    );
+    if (this.eggGachaSummaryContainer.visible) {
+      // Each egg is a container of its sprite and its tier's name, added at the front
+      const eggs = this.eggGachaSummaryContainer.list
+        .map(egg => ((egg as Phaser.GameObjects.Container).getAt(1) as Phaser.GameObjects.Text).text)
+        .reverse();
+      return { ...super.getScreenText(), options: eggs, groups: [{ count: eggs.length, columns: 5 }] };
+    }
+    const legendary = speciesDataRegistry.getSpecies(getLegendaryGachaSpeciesForTimestamp(Date.now())).name;
+    const machines = this.gachaInfoContainers.map((info, type) => {
+      const sign = stripScreenTextFormatting((info.getAt(0) as Phaser.GameObjects.Text).text);
+      const name = type === GachaType.LEGENDARY ? `${legendary} ${sign}` : sign;
+      return type === this.gachaCursor ? `[${name}]` : name;
+    });
+    // Hidden from a pull until its summary is dismissed (compared to false: test stand-ins leave it unset)
+    if (this.eggGachaOptionsContainer.visible === false) {
+      return { ...super.getScreenText(), options: machines, groups: [{ count: machines.length, columns: 3 }] };
+    }
+    // The window shows each voucher by its icon; name it instead
+    const pulls = [0, 1, 2, 3, 4].flatMap(cursor => {
+      const voucher = EggGachaUiHandler.cursorToVoucher(cursor);
+      if (!voucher) {
+        return [];
+      }
+      const [type, vouchersUsed, count] = voucher;
+      return `×${vouchersUsed} ${getVoucherTypeName(type)}: ${count} ${i18next.t(count === 1 ? "egg:pull" : "egg:pulls")}`;
+    });
+    return {
+      ...super.getScreenText(),
+      options: [...machines, ...pulls, i18next.t("menu:cancel")],
+      cursor: machines.length + this.cursor,
+      groups: [
+        { count: machines.length, columns: machines.length },
+        { count: pulls.length + 1, columns: 1 },
+      ],
+      details: vouchers,
+    };
   }
 
   /**
