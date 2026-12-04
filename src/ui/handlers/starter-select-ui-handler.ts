@@ -57,7 +57,15 @@ import type {
   ShowTextOptions,
   StarterSelectCallback,
 } from "#types/ui-types";
-import { DropDown, DropDownLabel, DropDownOption, DropDownState, DropDownType, SortCriteria } from "#ui/dropdown";
+import {
+  DropDown,
+  DropDownLabel,
+  DropDownOption,
+  DropDownState,
+  DropDownType,
+  SortCriteria,
+  SortDirection,
+} from "#ui/dropdown";
 import { FilterBar } from "#ui/filter-bar";
 import { MessageUiHandler } from "#ui/message-ui-handler";
 import { MoveInfoOverlay } from "#ui/move-info-overlay";
@@ -89,6 +97,7 @@ import { checkStarterValidForChallenge } from "#utils/challenge-utils";
 import { argbFromRgba, rgbHexToRgba } from "#utils/color-utils";
 import { fixedInt, getLocalizedSpriteKey } from "#utils/common";
 import { deepCopy, loadStarterPreferences, saveStarterPreferences } from "#utils/data";
+import { getPokemonTypeLocaleKey } from "#utils/i18n";
 import { getPokerusStarters, getStarterColors } from "#utils/pokemon-utils";
 import i18next from "i18next";
 import type { GameObjects } from "phaser";
@@ -154,6 +163,33 @@ function findClosestStarterIndex(y: number, teamSize = 6): number {
     }
   }
   return closestStarterIndex;
+}
+
+/** What each colour of a filter option's toggle icon means, as a mark before the option's text */
+const DROP_DOWN_STATE_MARKS: Record<DropDownState, string> = {
+  [DropDownState.ON]: "[x]",
+  [DropDownState.OFF]: "[ ]",
+  [DropDownState.EXCLUDE]: "[-]",
+  [DropDownState.UNLOCKABLE]: "[~]",
+  [DropDownState.ONE]: "[1]",
+  [DropDownState.TWO]: "[2]",
+};
+
+/**
+ * @returns A filter option as its state mark (for the chosen sort, the way its arrow points: `^` or `v`) and its
+ * text; an option drawn as an icon only is named by its type, or else by its value
+ */
+function describeDropDownOption(column: DropDownColumn, dropDown: DropDown, option: DropDownOption): string {
+  let mark = DROP_DOWN_STATE_MARKS[option.state];
+  if (dropDown.dropDownType === DropDownType.SINGLE && option.state === DropDownState.ON) {
+    mark = option.dir === SortDirection.ASC ? "[^]" : "[v]";
+  }
+  let name = option.text.text;
+  if (!name) {
+    // Type options hold their type plus one
+    name = column === DropDownColumn.TYPES ? i18next.t(getPokemonTypeLocaleKey(option.val - 1)) : String(option.val);
+  }
+  return `${mark} ${name}`;
 }
 
 export class StarterSelectUiHandler extends MessageUiHandler {
@@ -2109,12 +2145,10 @@ export class StarterSelectUiHandler extends MessageUiHandler {
   /**
    * Lists every starter the filters let through (name and cost; `-` for one not caught yet, shown as a silhouette)
    * as the nine-column grid it scrolls through, then the column beside it from top to bottom: Random, the chosen
-   * party and Start. The party's total cost is a detail. The filter bar has no description of its own yet.
+   * party and Start. The party's total cost is a detail. While the cursor is in the filter bar, the bar comes first
+   * as one row of filters, then the open filter's options as a list, each with its state mark.
    */
   public override getScreenText(): ScreenText | undefined {
-    if (this.filterMode) {
-      return;
-    }
     const nameOf = (starterId: StarterSpeciesId) => speciesDataRegistry.getSpecies(starterId).name;
     const starters = this.filteredStarterIds.map(starterId =>
       getStarterData(starterId).dexEntry.caughtAttr
@@ -2135,15 +2169,36 @@ export class StarterSelectUiHandler extends MessageUiHandler {
       cursor = starters.length + column.length - 1;
     }
 
-    return {
+    const groups = [
+      { count: starters.length, columns: COLUMNS, shownRows: { first: this.scrollCursor, count: ROWS } },
+      { count: column.length, columns: 1 },
+    ];
+    const screen = {
       ...super.getScreenText(),
       options: [...starters, ...column],
       cursor,
-      groups: [
-        { count: starters.length, columns: COLUMNS, shownRows: { first: this.scrollCursor, count: ROWS } },
-        { count: column.length, columns: 1 },
-      ],
+      groups,
       details: [this.valueLimitLabel.text],
+    };
+    if (!this.filterMode) {
+      return screen;
+    }
+
+    const filters = this.filterBar.getLabelTexts();
+    const filterColumn = this.filterBar.getColumn(this.filterBarCursor);
+    const dropDown = this.filterBar.openDropDown ? this.filterBar.getFilter(filterColumn) : undefined;
+    const dropDownOptions =
+      dropDown?.options.map(option => describeDropDownOption(filterColumn, dropDown, option)) ?? [];
+    return {
+      ...screen,
+      options: [...filters, ...dropDownOptions, ...screen.options],
+      // A dropdown that has not been moved in yet hides its cursor, leaving the bar's
+      cursor: dropDown && dropDown.cursor >= 0 ? filters.length + dropDown.cursor : this.filterBarCursor,
+      groups: [
+        { count: filters.length, columns: filters.length },
+        ...(dropDown ? [{ count: dropDownOptions.length, columns: 1 }] : []),
+        ...groups,
+      ],
     };
   }
 
