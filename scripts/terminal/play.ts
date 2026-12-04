@@ -45,7 +45,7 @@ import i18next from "i18next";
 import Phaser from "phaser";
 import BBCodeText from "phaser4-rex-plugins/plugins/bbcodetext";
 import { describeEffects, describeField, describeSideItems } from "./field";
-import { arrowsByPosition, arrowToward, findOption, groupAround } from "./find-option";
+import { arrowsByPosition, arrowToward, findOption, groupAround, keysFor } from "./find-option";
 import { type Frame, LOOKS, type LookName, type OptionHit, renderLook, renderLookWithHits, stripAnsi } from "./looks";
 import { addMissingSetters, measureFramelessSprites } from "./stand-ins";
 import { createTimedTweens } from "./timed-tweens";
@@ -385,11 +385,16 @@ startLoading(labels.loadingScreen);
 await wrapper.setScene(scene);
 const ui = scene.ui;
 
-/** The key help for the current screen: the starter screen adds Enter, which starts the run there */
+/** The key help for the current screen: the keys that do something there; the starter screen adds Enter, which starts the run */
 const screenKeys = (): [string, string][] =>
-  ui.mode === UiMode.STARTER_SELECT
-    ? [...labels.keys.slice(0, 3), ["Enter", i18next.t("common:start")], ...labels.keys.slice(3)]
-    : labels.keys;
+  keysFor(
+    ui.mode === UiMode.STARTER_SELECT
+      ? [...labels.keys.slice(0, 3), ["Enter", i18next.t("common:start")], ...labels.keys.slice(3)]
+      : labels.keys,
+    screenText(),
+    ["↑↓←→", "Space", "Esc", "Enter"],
+    "/",
+  );
 
 /** Gather what the screen shows right now, before any look is applied */
 /**

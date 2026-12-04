@@ -338,7 +338,12 @@ function gridRows(
   /** Where to put the cut cell's full text instead of under the grid (a band beside others puts it under them all) */
   fullTexts?: string[],
 ): string[] {
-  const cellWidth = Math.floor(width / group.columns);
+  // The screen's only grid (the command menu, the moves) takes only the room its longest option needs, so short
+  // options stay close together on a wide screen; grids among other groups fill the width, as the game spreads its
+  // rows (the shop over the rewards), so each keeps its place relative to the others
+  const longest = Math.max(...frame.options.slice(start, start + group.count).map(displayWidth), 1);
+  const share = Math.floor(width / group.columns);
+  const cellWidth = frame.groups?.length === 1 ? Math.min(share, longest + 4) : share;
   const allRows = Math.ceil(group.count / group.columns);
   const { first, count } = group.shownRows ?? { first: 0, count: allRows };
   const lines: string[] = first > 0 ? [dim("  …")] : [];
@@ -454,24 +459,42 @@ const continueLines = (frame: Frame, labels: LookLabels, width: number): string[
   return [...lines.slice(0, -1).map(bold), body ? `${bold(body)} ${accent(labels.next)}` : accent(labels.next)];
 };
 
+/** The top line: the title on the left, the wave and money at the right end, where status bars keep them */
+const topLine = (title: string, frame: Frame, width: number) => {
+  const status = frame.status.join(" · ");
+  const room = width - displayWidth(title) - displayWidth(status) - 1;
+  return room > 0 ? `${title}${" ".repeat(room)}${dim(status)} ` : fitStyled(`${title} ${dim(status)}`, width);
+};
+
 /** A: lazygit/k9s-like bordered sections for the field, the log and the options */
 function panels(frame: Frame, labels: LookLabels, width: number): string {
   const inner = width - 2;
   const columns = fieldColumns(frame.field);
   const dimmed = behind(frame);
-  const sections: [string | undefined, string[]][] = [];
-  if (frame.field.length > 0) {
-    sections.push([
-      labels.battle,
-      [
-        ...frame.field.flatMap(row => fieldLines(row, labels, columns)),
-        ...sideItemLines(frame, labels),
-        ...effectLines(frame),
-      ].map(dimmed),
-    ]);
-  }
-  if (frame.log.length > 0) {
-    sections.push([labels.log, logLines(frame.log, 4, inner - 2).map(dimmed)]);
+  /** A section's title and rows; `split` marks a section of two columns, at that many columns in, with a title of its own */
+  const sections: [string | undefined, string[], { at: number; title: string }?][] = [];
+  const fieldRows = [
+    ...frame.field.flatMap(row => fieldLines(row, labels, columns)),
+    ...sideItemLines(frame, labels),
+    ...effectLines(frame),
+  ].map(dimmed);
+  // From 120 columns the log sits beside the battle, where the field leaves the width empty, and shows more of itself
+  const fieldWidth = Math.max(...fieldRows.map(displayWidth), 0);
+  if (fieldRows.length > 0 && frame.log.length > 0 && width >= 120 && fieldWidth <= (inner - 2) * 0.6) {
+    const logWidth = inner - 2 - fieldWidth - 3;
+    const height = Math.max(fieldRows.length, 4);
+    // The newest message at the bottom, next to where the choices start
+    const shown = logLines(frame.log, height, logWidth).slice(-height).map(dimmed);
+    const log = [...new Array(height - shown.length).fill(""), ...shown];
+    const rows = log.map((message, i) => `${fitStyled(fieldRows[i] ?? "", fieldWidth)} ${border("│")} ${message}`);
+    sections.push([labels.battle, rows, { at: fieldWidth + 2, title: labels.log }]);
+  } else {
+    if (fieldRows.length > 0) {
+      sections.push([labels.battle, fieldRows]);
+    }
+    if (frame.log.length > 0) {
+      sections.push([labels.log, logLines(frame.log, 4, inner - 2).map(dimmed)]);
+    }
   }
   const options = optionRows(frame, inner - 2, (text, isSelected) =>
     isSelected ? selected(fitPlain(` ▶ ${text}`, inner - 2)) : `   ${text}`,
@@ -499,13 +522,28 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
     ]);
   }
 
-  const header = `${style("1;30;46", ` ${labels.title} `)} ${frame.status.map(dim).join(dim(" · "))}`;
-  const lines = [fitStyled(dimmed(header), width)];
-  sections.forEach(([title, rows], i) => {
-    lines.push(rule(i === 0 ? "┌" : "├", title, i === 0 ? "┐" : "┤", inner), ...boxRows(rows, inner));
+  const lines = [dimmed(topLine(style("1;30;46", ` ${labels.title} `), frame, width))];
+  // A border line under a two-column section meets its divider with ┴; one over it with ┬, titling each column
+  const ruleOver = (
+    left: string,
+    right: string,
+    title: string | undefined,
+    above?: { at: number },
+    split?: { at: number; title: string },
+  ) => {
+    const at = split?.at ?? above?.at;
+    if (at === undefined) {
+      return rule(left, title, right, inner);
+    }
+    const join = split ? (above ? "┼" : "┬") : "┴";
+    return rule(left, title, join, at) + rule("", split?.title, right, inner - at - 1);
+  };
+  sections.forEach(([title, rows, split], i) => {
+    const above = sections[i - 1]?.[2];
+    lines.push(ruleOver(i === 0 ? "┌" : "├", i === 0 ? "┐" : "┤", title, above, split), ...boxRows(rows, inner));
   });
   if (sections.length > 0) {
-    lines.push(border(`└${"─".repeat(inner)}┘`));
+    lines.push(ruleOver("└", "┘", undefined, sections.at(-1)?.[2]));
   }
   lines.push(fitStyled(footerLine(frame.footer), width));
   return lines.join("\n");
@@ -515,7 +553,7 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
 function minimal(frame: Frame, labels: LookLabels, width: number): string {
   const columns = fieldColumns(frame.field);
   const dimmed = behind(frame);
-  const lines = [dimmed(`${bold(accent(labels.title))} ${dim(frame.status.join(" · "))}`), ""];
+  const lines = [dimmed(topLine(bold(accent(labels.title)), frame, width)), ""];
   if (frame.field.length > 0) {
     lines.push(
       ...[
@@ -538,9 +576,10 @@ function minimal(frame: Frame, labels: LookLabels, width: number): string {
     lines.push(...promptLines(frame.prompt, width - 2).map(line => `  ${line}`));
   }
   lines.push(
+    // Indented as the message is, grids included, so the choices line up under the question
     ...optionRows(frame, width - 4, (text, isSelected) =>
-      isSelected ? bold(accent(`  ❯ ${text}`)) : dim(`    ${text}`),
-    ).map(dimmed),
+      isSelected ? bold(accent(`❯ ${text}`)) : dim(`  ${text}`),
+    ).map(line => dimmed(line && `  ${line}`)),
     // The details under a bar of their own, apart from the options
     ...(frame.details.length > 0 ? [""] : []),
     ...detailLines(frame, width - 6).map(line => dimmed(`  ${border("│")} ${line}`)),
@@ -569,42 +608,57 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
   lines.push(...[...sideItemLines(frame, labels), ...effectLines(frame)].map(line => dimmed(` ${line}`)));
   lines.push(dim(` ${[labels.title, ...frame.status].join(" · ")}`));
 
-  const box = (rows: string[]) => [
-    border(`╔${"═".repeat(inner)}╗`),
-    ...rows.map(row => `${border("║")} ${fitStyled(row, inner - 2)} ${border("║")}`),
-    border(`╚${"═".repeat(inner)}╝`),
+  const box = (rows: string[], boxInner = inner) => [
+    border(`╔${"═".repeat(boxInner)}╗`),
+    ...rows.map(row => `${border("║")} ${fitStyled(row, boxInner - 2)} ${border("║")}`),
+    border(`╚${"═".repeat(boxInner)}╝`),
   ];
-  const last = frame.waiting
-    ? continueLines(frame, labels, inner - 2)
-    : promptLines(frame.prompt ?? "", inner - 2).filter(line => stripAnsi(line));
-  const messages = [...logLines(frame.log, 2, inner - 2).map(dimmed), ...last];
-  if (messages.length > 0) {
-    // The name plate sits on the message box's top edge, as the game's name box does
-    if (frame.nameplate) {
-      lines.push(` ${plate(frame.nameplate)}`);
+  // Dimmed and unmarked while the game waits for Enter, as in `optionRows`
+  const mark = (text: string, isSelected: boolean) => {
+    if (frame.waiting) {
+      return dim(` ${text}`);
     }
-    lines.push(...box(messages));
+    return isSelected ? selected(`▶${text}`) : ` ${text}`;
+  };
+  // From 120 columns a small menu with nothing to detail (the command menu) sits right of the message box, as the
+  // game's command box does
+  const menu = optionRows(frame, Math.floor(width * 0.4), mark);
+  const menuWidth = Math.max(...menu.map(displayWidth), 0);
+  const small = frame.options.length > 0 && frame.options.length <= 8 && (frame.groups?.length ?? 1) === 1;
+  const beside = width >= 120 && small && frame.details.length === 0 && menuWidth < width * 0.4;
+  const messageInner = beside ? inner - menuWidth - 4 : inner;
+  const last = frame.waiting
+    ? continueLines(frame, labels, messageInner - 2)
+    : promptLines(frame.prompt ?? "", messageInner - 2).filter(line => stripAnsi(line));
+  const messages = [...logLines(frame.log, 2, messageInner - 2).map(dimmed), ...last];
+  // The name plate sits on the message box's top edge, as the game's name box does
+  if (frame.nameplate && messages.length > 0) {
+    lines.push(` ${plate(frame.nameplate)}`);
   }
-  if (frame.options.length > 0) {
-    // Dimmed and unmarked while the game waits for Enter, as in `optionRows`
-    const mark = (text: string, isSelected: boolean) => {
-      if (frame.waiting) {
-        return dim(` ${text}`);
-      }
-      return isSelected ? selected(`▶${text}`) : ` ${text}`;
-    };
-    // The details under a divider in the same box, as the game's info panel sits by its menu
-    const details = detailLines(frame, inner - 2);
-    lines.push(
-      ...box(
-        [
-          ...optionRows(frame, inner - 2, mark),
-          ...(details.length > 0 ? [border("─".repeat(inner - 2)), ...details] : []),
-        ].map(dimmed),
-      ),
-    );
-  } else if (frame.details.length > 0) {
-    lines.push(...box(detailLines(frame, inner - 2).map(dimmed)));
+  if (beside) {
+    const height = Math.max(messages.length, menu.length);
+    const pad = (rows: string[]) => [...rows, ...new Array(height - rows.length).fill("")];
+    const left = box(pad(messages), messageInner);
+    const right = box(pad(menu.map(dimmed)), menuWidth + 2);
+    lines.push(...left.map((row, i) => row + right[i]));
+  } else {
+    if (messages.length > 0) {
+      lines.push(...box(messages));
+    }
+    if (frame.options.length > 0) {
+      // The details under a divider in the same box, as the game's info panel sits by its menu
+      const details = detailLines(frame, inner - 2);
+      lines.push(
+        ...box(
+          [
+            ...optionRows(frame, inner - 2, mark),
+            ...(details.length > 0 ? [border("─".repeat(inner - 2)), ...details] : []),
+          ].map(dimmed),
+        ),
+      );
+    } else if (frame.details.length > 0) {
+      lines.push(...box(detailLines(frame, inner - 2).map(dimmed)));
+    }
   }
   lines.push(footerLine(frame.footer));
   return lines.map(line => fitStyled(line, width).trimEnd()).join("\n");

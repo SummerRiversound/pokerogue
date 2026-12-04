@@ -179,6 +179,19 @@ describe("Terminal client - screen looks", () => {
       expect(lines.some(line => line.includes("싸운다") && line.includes("볼"))).toBe(true);
       expect(lines.some(line => line.includes("포켓몬") && line.includes("도망간다"))).toBe(true);
     });
+
+    it(`${look} keeps a grid of short options together on a wide screen, each column under the one above`, () => {
+      const lines = stripAnsi(renderLook(look, { ...frame, groups: [{ count: 4, columns: 2 }] }, labels, 160)).split(
+        "\n",
+      );
+      const top = lines.find(line => line.includes("싸운다")) ?? "";
+      const bottom = lines.find(line => line.includes("도망간다")) ?? "";
+      const gap = displayWidth(top.slice(0, top.indexOf("볼"))) - displayWidth(top.slice(0, top.indexOf("싸운다")));
+      expect(gap).toBeLessThan(20);
+      expect(displayWidth(bottom.slice(0, bottom.indexOf("도망간다")))).toBe(
+        displayWidth(top.slice(0, top.indexOf("볼"))),
+      );
+    });
   }
 
   for (const look of LOOKS) {
@@ -238,6 +251,54 @@ describe("Terminal client - screen looks", () => {
     for (const line of boxed) {
       expect(displayWidth(line)).toBe(70);
     }
+  });
+
+  it("classic puts a small menu right of the message box from 120 columns, as the game's command box", () => {
+    const menu = { ...frame, details: [], groups: [{ count: 4, columns: 2 }] };
+    const lines = stripAnsi(renderLook("classic", menu, labels, 120)).split("\n");
+    expect(lines.some(line => /╗╔/.test(line))).toBe(true);
+    expect(lines.some(line => line.includes("효과는 굉장했다!") && line.includes("포켓몬"))).toBe(true);
+    for (const line of lines) {
+      expect(displayWidth(line)).toBeLessThanOrEqual(120);
+    }
+    // Narrower, the boxes stack again
+    expect(stripAnsi(renderLook("classic", menu, labels, 80))).not.toMatch(/╗╔/);
+  });
+
+  it("minimal lines a grid's choices up under the question, as its lists are", () => {
+    const lines = stripAnsi(renderLook("minimal", { ...frame, groups: [{ count: 4, columns: 2 }] }, labels, 80)).split(
+      "\n",
+    );
+    const indent = (text: string) => lines.find(line => line.includes(text))?.search(/\S/);
+    // The highlighted cell's ▶ starts where the question does
+    expect(indent("싸운다")).toBe(indent("이상해씨는 무엇을 할까?"));
+  });
+
+  for (const look of ["panels", "minimal"] as const) {
+    it(`${look} puts the wave and money at the right end of the top line`, () => {
+      const [top] = stripAnsi(renderLook(look, frame, labels, 100)).split("\n");
+      expect(top.trimEnd().endsWith("₽1,240")).toBe(true);
+      expect(displayWidth(top.trimEnd())).toBeGreaterThan(95);
+    });
+  }
+
+  it("panels puts the log beside the battle from 120 columns, its divider meeting the borders above and below", () => {
+    const boxed = stripAnsi(renderLook("panels", frame, labels, 120))
+      .split("\n")
+      .filter(line => /^[│┌├└]/.test(line));
+    for (const line of boxed) {
+      expect(displayWidth(line)).toBe(120);
+    }
+    const divider = (line: string) => displayWidth(line.slice(0, line.lastIndexOf("│", line.length - 2)));
+    const top = boxed.find(line => line.includes("┬")) ?? "";
+    // The battle's rows and the log's share the lines between the two borders
+    const shared = boxed.slice(boxed.indexOf(top) + 1, boxed.indexOf(top) + 5).join("\n");
+    for (const shown of ["구구", "이상해씨", "모래뿌리기", "효과는 굉장했다!"]) {
+      expect(shared).toContain(shown);
+    }
+    const under = boxed[boxed.indexOf(top) + 1 + frame.field.length + 2] ?? "";
+    expect(displayWidth(top.slice(0, top.indexOf("┬")))).toBe(divider(boxed[boxed.indexOf(top) + 1]));
+    expect(displayWidth(under.slice(0, under.indexOf("┴")))).toBe(divider(boxed[boxed.indexOf(top) + 1]));
   });
 
   for (const look of LOOKS) {
