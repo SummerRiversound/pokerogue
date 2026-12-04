@@ -116,7 +116,7 @@ describe("UI - screen text", () => {
     await game.runToTitle();
     game.onNextPrompt("TitlePhase", UiMode.TITLE, () => {
       const titlePhase = game.scene.phaseManager.getCurrentPhase() as TitlePhase;
-      titlePhase.gameMode = GameModes.CLASSIC;
+      titlePhase["gameMode"] = GameModes.CLASSIC;
       titlePhase.end();
     });
     await game.phaseInterceptor.to("SelectStarterPhase");
@@ -145,7 +145,7 @@ describe("UI - screen text", () => {
     await game.runToTitle();
     game.onNextPrompt("TitlePhase", UiMode.TITLE, () => {
       const titlePhase = game.scene.phaseManager.getCurrentPhase() as TitlePhase;
-      titlePhase.gameMode = GameModes.CLASSIC;
+      titlePhase["gameMode"] = GameModes.CLASSIC;
       titlePhase.end();
     });
     await game.phaseInterceptor.to("SelectStarterPhase");
