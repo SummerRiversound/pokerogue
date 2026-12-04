@@ -69,7 +69,7 @@ An input file has one step per line: a key (`enter`, `back`, `up`, `down`, `left
 
 - `browser-env.ts` recreates the browser the game expects in Node: jsdom for the page, files served from `locales/` and `assets/` for its downloads, and a file for its browser storage.
 - `play.ts` boots the game with the test suite's stand-ins for Phaser's renderer (`test/framework/game-wrapper.ts` and `test/mocks/`), then draws `UI#getScreenText` and turns keys into game buttons.
-- A screen can say how its options are laid out (`ScreenText.groups`): the starter grid nine to a row, the reward screen's shop, rewards and buttons, the command menu two by two. The client draws each group as the same grid, so the cursor it draws is always the game's own; search walks to a match with the game's arrows.
+- A screen can say how its options are laid out (`ScreenText.groups`): the starter grid nine to a row and its filter bar with the open list, the reward screen's shop, rewards and buttons, the command menu two by two, the party's leads, bench and Cancel in the order the arrows go through them, and a mystery encounter's options. The client draws each group as the same grid, so the cursor it draws is always the game's own; search walks to a match with the game's arrows.
 - Screens that do not describe themselves yet fall back to every text they show, in reading order.
 - `loading.ts` draws the loading screen from the very first moment, before the game's files load.
 - `start.mjs` rebuilds the bundle when needed and runs it. The bundle (`vite build --ssr` with `vite.config.ts` here) takes every dependency in except jsdom, so Node never has to load the CommonJS ones itself.
