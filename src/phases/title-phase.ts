@@ -102,6 +102,10 @@ export class TitlePhase extends Phase {
           const setModeAndEnd = (gameMode: GameModes) => {
             this.gameMode = gameMode;
             ui.setMode(UiMode.MESSAGE);
+            // The title the game mode menu opened over is gone; left in the chain, the save slot screen's revert
+            // after starter select brings it back as the mode for the first wave, where a tutorial then waits on
+            // the title's input (as loading a save does)
+            ui.resetModeChain();
             ui.clearText();
             this.end();
           };
