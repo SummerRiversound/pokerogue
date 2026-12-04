@@ -28,19 +28,19 @@ npm run term
 
 It plays from a bundle in `dist/terminal/`, which starts in about 2 seconds. The bundle is rebuilt (about 5 seconds) whenever it is missing or older than the code it is built from. `npm run term:dev` runs the TypeScript sources directly instead, with no bundle, and takes about 10 seconds to start.
 
-| Key                    | Does                                                                                                                         |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Arrows (W / A / S / D) | Move the cursor, exactly as the game's arrows do                                                                             |
-| Mouse click            | Move the cursor to the clicked option; click the highlighted option again to select it; click anywhere to continue a message |
-| M                      | Open the game menu (save, settings)                                                                                          |
-| R / F / G / E / N / V  | The game's own keys for shiny, form, gender, ability, nature and Tera (starter screen, Pokédex, run info)                    |
-| C                      | The game's stats key (C or Shift, held in the game): press once to show what it shows, again to hide it (a TM's compatible Pokémon on the reward screen, the filters on the starter screen) |
-| Space / Z / Enter      | Select, or continue a message                                                                                                |
-| Enter (starter screen) | Start the run with the chosen party, as in the game                                                                          |
-| Esc / X / Backspace    | Go back (on the starter screen, drop the last party member)                                                                  |
-| `/`                    | Search the cursor's group (the starter grid, say); type part of a name and press Enter                                       |
-| T                      | Switch to the next look                                                                                                      |
-| Q / Ctrl+C             | Quit                                                                                                                         |
+| Key                    | Does                                                                                                                                                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Arrows (W / A / S / D) | Move the cursor, exactly as the game's arrows do                                                                                                                                                                                                 |
+| Mouse click            | Move the cursor to the clicked option; click the highlighted option again to select it; click anywhere to continue a message                                                                                                                     |
+| M                      | Open or close the game menu (save, settings) where the game does: the title, the command menu, the reward screen                                                                                                                                 |
+| R / F / G / E / N / V  | The game's own keys for shiny, form, gender, ability, nature and Tera (starter screen, Pokédex, run info)                                                                                                                                        |
+| C                      | The game's stats key (C or Shift, held in the game): press once to show what it shows (a TM's compatible Pokémon on the reward screen), again or leaving the screen to hide it; on the starter screen and Pokédex each press goes to the filters |
+| Space / Z / Enter      | Select, or continue a message                                                                                                                                                                                                                    |
+| Enter (starter screen) | Start the run with the chosen party, as in the game                                                                                                                                                                                              |
+| Esc / X / Backspace    | Go back (on the starter screen, drop the last party member)                                                                                                                                                                                      |
+| `/`                    | Search the cursor's group (the starter grid, say); type part of a name and press Enter                                                                                                                                                           |
+| T                      | Switch to the next look                                                                                                                                                                                                                          |
+| Q / Ctrl+C             | Quit                                                                                                                                                                                                                                             |
 
 The letter keys also work with a Korean input method on.
 

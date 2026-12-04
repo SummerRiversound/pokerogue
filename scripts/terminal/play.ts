@@ -54,7 +54,7 @@ import { createTimedTweens } from "./timed-tweens";
 const realShowText = UI.prototype.showText;
 const realShowDialogue = UI.prototype.showDialogue;
 
-const KEYS: Record<string, Button | "quit" | "info"> = {
+const KEYS: Record<string, Button | "quit" | "info" | "menu"> = {
   "\u001b[A": Button.UP,
   "\u001b[B": Button.DOWN,
   "\u001b[D": Button.LEFT,
@@ -72,7 +72,7 @@ const KEYS: Record<string, Button | "quit" | "info"> = {
   q: "quit",
   "\u0003": "quit",
   // The game's other keyboard buttons, on the game's own keys (Esc goes back here, so the menu is M only)
-  m: Button.MENU,
+  m: "menu",
   r: Button.CYCLE_SHINY,
   f: Button.CYCLE_FORM,
   g: Button.CYCLE_GENDER,
@@ -144,6 +144,7 @@ const LABELS = {
     } satisfies Record<LookName, string>,
     loadingData: "Preparing the game data",
     loadingScreen: "Building the screens",
+    menu: "menu",
   },
   ko: {
     title: "포켓로그",
@@ -183,6 +184,7 @@ const LABELS = {
     } satisfies Record<LookName, string>,
     loadingData: "게임 데이터를 준비하는 중",
     loadingScreen: "화면을 만드는 중",
+    menu: "메뉴",
   },
 };
 
@@ -390,15 +392,26 @@ startLoading(labels.loadingScreen);
 await wrapper.setScene(scene);
 const ui = scene.ui;
 
-/** The key help for the current screen: the keys that do something there; the starter screen adds Enter, which starts the run */
-const screenKeys = (): [string, string][] =>
-  keysFor(
-    ui.mode === UiMode.STARTER_SELECT
-      ? [...labels.keys.slice(0, 3), ["Enter", i18next.t("common:start")], ...labels.keys.slice(3)]
-      : labels.keys,
-    screenText(),
-    { arrows: "↑↓←→", back: "Esc", search: "/", select: ["Space", "Enter"] },
-  );
+/** The screens where the game's menu key opens the game menu over them, and the menu, which it closes */
+const MENU_MODES = [UiMode.TITLE, UiMode.COMMAND, UiMode.MODIFIER_SELECT, UiMode.MYSTERY_ENCOUNTER, UiMode.MENU];
+
+/**
+ * The key help for the current screen: the keys that do something there. The starter screen adds Enter, which starts
+ * the run, and the screens the game menu opens over add M
+ */
+const screenKeys = (): [string, string][] => {
+  const [move, select, back, ...rest] = labels.keys;
+  const extra: [string, string][] = [
+    ...(ui.mode === UiMode.STARTER_SELECT ? [["Enter", i18next.t("common:start")] as [string, string]] : []),
+    ...(MENU_MODES.includes(ui.mode) && !scene.disableMenu ? [["M", labels.menu] as [string, string]] : []),
+  ];
+  return keysFor([move, select, back, ...extra, ...rest], screenText(), {
+    arrows: "↑↓←→",
+    back: "Esc",
+    search: "/",
+    select: ["Space", "Enter"],
+  });
+};
 
 /** Gather what the screen shows right now, before any look is applied */
 /**
@@ -600,9 +613,19 @@ const press = (key: string): boolean => {
     ui.processInput(Button.SUBMIT);
     return true;
   }
+  // The game menu opens through the game's own menu button, which knows the screens it opens over (and closes it)
+  if (action === "menu") {
+    scene.uiInputs.buttonMenu();
+    return true;
+  }
   if (action === "info") {
+    // On the starter screen and the Pokédex the key goes to the filters, once per press, and has nothing to let go of
+    if (FILTER_MODES.includes(ui.mode)) {
+      scene.uiInputs.buttonGoToFilter(Button.STATS);
+      return true;
+    }
     infoShown = !infoShown;
-    // Pressed, as the game's key-down does (on the starter screen and Pokédex it goes to the filters); released
+    // Pressed, as the game's key-down does; released
     if (infoShown) {
       scene.uiInputs.buttonGoToFilter(Button.STATS);
     } else {
@@ -616,8 +639,18 @@ const press = (key: string): boolean => {
   return true;
 };
 
-/** Whether the stats key counts as held down: C presses it and the next C lets go */
+/** Whether the stats key counts as held down: C presses it and the next C, or leaving the screen, lets go */
 let infoShown = false;
+/** The screens where the stats key goes to the filters instead of showing more */
+const FILTER_MODES = [UiMode.STARTER_SELECT, UiMode.POKEDEX, UiMode.POKEDEX_PAGE];
+
+/**
+ * A frame drawn over the one before without clearing the screen first, so it never flickers: each line overwrites its
+ * row and clears what is left of it, and the rows below the frame are cleared. Terminals that support it show the
+ * frame all at once (synchronized output); others ignore the codes.
+ */
+const onScreen = (frame: string): string =>
+  `\u001b[?2026h\u001b[H${frame.split("\n").join("\u001b[K\n")}\u001b[K\u001b[J\u001b[?2026l`;
 
 const scriptPath = process.env.POKEROGUE_TERM_INPUT;
 let last = "";
@@ -628,6 +661,11 @@ const draw = () => {
   // Messages from before the title or starter screens are stale once there
   if (ui.mode !== lastMode && (ui.mode === UiMode.TITLE || ui.mode === UiMode.STARTER_SELECT)) {
     log.length = 0;
+  }
+  // The stats key held on one screen is let go on leaving it, so the next press there shows it again
+  if (ui.mode !== lastMode && infoShown) {
+    infoShown = false;
+    scene.uiInputs.buttonStats(false);
   }
   lastMode = ui.mode;
   // Between screens the game can show one that describes nothing yet for a moment (the title, the Pokédex as they
@@ -652,9 +690,7 @@ const draw = () => {
   if (frame !== last) {
     last = frame;
     process.stdout.write(
-      process.stdout.isTTY
-        ? `\u001b[2J\u001b[H${frame}\n`
-        : `\n---------- ${(performance.now() / 1000).toFixed(2)}s\n${frame}\n`,
+      process.stdout.isTTY ? onScreen(frame) : `\n---------- ${(performance.now() / 1000).toFixed(2)}s\n${frame}\n`,
     );
   }
 };
