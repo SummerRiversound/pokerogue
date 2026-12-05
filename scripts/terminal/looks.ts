@@ -53,7 +53,7 @@ export interface OptionGroup {
 
 /** Everything one screen shows, before it is given a look */
 export interface Frame {
-  /** Facts for the top line (mode, wave, money) */
+  /** Facts for the top line (biome, wave, money) */
   status: string[];
   field: FieldRow[];
   /** What the arena flyout lists: the weather, the terrain and each side's effects, one line per side */
@@ -627,7 +627,7 @@ const continueLines = (frame: Frame, labels: LookLabels, width: number): string[
   return [...lines.slice(0, -1).map(bold), body ? `${bold(body)} ${accent(labels.next)}` : accent(labels.next)];
 };
 
-/** The top line: the title on the left, the wave and money at the right end, where status bars keep them */
+/** The top line: the title on the left, the biome, wave and money at the right end, where status bars keep them */
 const topLine = (title: string, frame: Frame, width: number) => {
   const status = frame.status.join(" · ");
   const room = width - displayWidth(title) - displayWidth(status) - 1;

@@ -1,6 +1,7 @@
 import { Gender } from "#data/gender";
 import { AbilityId } from "#enums/ability-id";
 import { BerryType } from "#enums/berry-type";
+import { BiomeId } from "#enums/biome-id";
 import { MoveId } from "#enums/move-id";
 import { SpeciesId } from "#enums/species-id";
 import { StatusEffect } from "#enums/status-effect";
@@ -8,7 +9,7 @@ import { WeatherType } from "#enums/weather-type";
 import { GameManager } from "#test/framework/game-manager";
 import Phaser from "phaser";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { describeEffects, describeField, describeSideItems } from "../../../scripts/terminal/field";
+import { describeEffects, describeField, describeSideItems, describeStatus } from "../../../scripts/terminal/field";
 import { type Frame, LOOKS, renderLook, stripAnsi } from "../../../scripts/terminal/looks";
 
 const labels = { title: "", battle: "", log: "", message: "", actions: "", you: "You", foe: "Foe", next: "" };
@@ -129,5 +130,12 @@ describe("Terminal client - the battle field", () => {
       const bar = stripAnsi(renderLook(look, frame, labels, 80)).match(/[█░│]{10,}/)?.[0];
       expect(bar?.split("│"), look).toHaveLength(3);
     }
+  });
+
+  it("names the biome on the top line before the wave and money, as the battle background shows it", async () => {
+    game.override.startingBiome(BiomeId.PLAINS).startingWave(12);
+    await game.classicMode.startBattle(SpeciesId.BULBASAUR);
+
+    expect(describeStatus(game.scene)).toEqual(["Plains", "Wave 12", `₽${game.scene.money.toLocaleString()}`]);
   });
 });

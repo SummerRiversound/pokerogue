@@ -44,7 +44,7 @@ import { dirname, join } from "node:path";
 import i18next from "i18next";
 import Phaser from "phaser";
 import BBCodeText from "phaser4-rex-plugins/plugins/bbcodetext";
-import { describeEffects, describeField, describeSideItems, widestStatus } from "./field";
+import { describeEffects, describeField, describeSideItems, describeStatus, widestStatus } from "./field";
 import { arrowsByPosition, arrowToward, findOption, groupAround, keysFor } from "./find-option";
 import {
   type Frame,
@@ -456,7 +456,7 @@ const buildFrame = (): Frame => {
   // once a newer message replaces it
   const moveToPrompt = message !== undefined && message === log.at(-1);
   return {
-    status: battle ? [`${i18next.t("menu:wave")} ${battle.waveIndex}`, `₽${scene.money.toLocaleString()}`] : [],
+    status: battle ? describeStatus(scene) : [],
     field: describeField(scene),
     ...(battle
       ? { effects: describeEffects(scene), sideItems: describeSideItems(scene), statusWidth: widestStatus() }

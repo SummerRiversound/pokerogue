@@ -15,6 +15,7 @@ import { StatusEffect } from "#enums/status-effect";
 import type { EnemyPokemon, Pokemon } from "#field/pokemon";
 import { modifierSortFunc, type PersistentModifier } from "#modifiers/modifier";
 import { TargetSelectUiHandler } from "#ui/target-select-ui-handler";
+import { getBiomeName } from "#utils/common";
 import { getPokemonTypeLocaleKey } from "#utils/i18n";
 import i18next from "i18next";
 import { displayWidth, type FieldRow } from "./looks";
@@ -108,6 +109,16 @@ export function describeSideItems(scene: BattleScene): { you: string[]; foe: str
       .map(item => itemText(item as PersistentModifier));
   return { you: side(true), foe: side(false) };
 }
+
+/**
+ * The top line's status during a run: the biome, which the game shows only as the battle background (so a biome
+ * change would otherwise go unseen), then the wave and the money
+ */
+export const describeStatus = (scene: BattleScene): string[] => [
+  getBiomeName(scene.arena.biomeId),
+  `${i18next.t("menu:wave")} ${scene.currentBattle.waveIndex}`,
+  `₽${scene.money.toLocaleString()}`,
+];
 
 /** The effects on the field (weather, terrain, each side's), as the arena flyout lists them */
 export const describeEffects = (scene: BattleScene): string[] => scene.arenaFlyout?.getEffectLines() ?? [];
