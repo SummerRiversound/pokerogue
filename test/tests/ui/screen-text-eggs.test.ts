@@ -13,8 +13,10 @@ import { UiMode } from "#enums/ui-mode";
 import { VoucherType } from "#enums/voucher-type";
 import { GameManager } from "#test/framework/game-manager";
 import type { EggGachaUiHandler } from "#ui/egg-gacha-ui-handler";
+import type { EggHatchSceneUiHandler } from "#ui/egg-hatch-scene-ui-handler";
 import type { EggListUiHandler } from "#ui/egg-list-ui-handler";
 import type { EggSummaryUiHandler } from "#ui/egg-summary-ui-handler";
+import { PokemonInfoContainer } from "#ui/pokemon-info-container";
 import { type ScreenText, stripScreenTextFormatting } from "#ui/ui-handler";
 import Phaser from "phaser";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -274,6 +276,9 @@ describe("UI - egg screens' text", () => {
 
     const screen = game.scene.ui.getScreenText();
     expect(screen?.groups).toEqual([{ count: 100, columns: 11, shownRows: { first: 0, count: 9 } }]);
+    // The page covers the battle message box, and the question it was left asking
+    game.scene.ui.getMessageHandler().showText("Go to the hatch summary?", { delay: 0 });
+    expect(game.scene.ui.getScreenText()?.message).toBeUndefined();
 
     // The cursor image sits on the grid's cell: its column and on-screen row, plus the rows scrolled away
     const highlighted = (): number => {
@@ -317,5 +322,22 @@ describe("UI - egg screens' text", () => {
     game.scene.ui.processInput(Button.CANCEL);
     await toShop;
     await vi.waitUntil(() => game.scene.ui.mode === UiMode.MODIFIER_SELECT);
+  });
+
+  it("names what the hatch scene's info box shows once the Pokémon is out, and nothing before", async () => {
+    await game.classicMode.startBattle(SpeciesId.ABRA);
+    await game.scene.ui.setModeForceTransition(UiMode.EGG_HATCH_SCENE);
+    const handler = game.scene.ui.getHandler() as EggHatchSceneUiHandler;
+    const info = new PokemonInfoContainer();
+    info.setup();
+    info.setVisible(false);
+    handler.eggHatchContainer.add(info);
+    expect(game.scene.ui.getScreenText()?.details ?? []).toEqual([]);
+
+    await info.show(game.field.getPlayerPokemon(), false, 1);
+
+    const { details } = game.scene.ui.getScreenText() ?? {};
+    expect(details).toContainEqual(expect.stringMatching(/^Ability: /));
+    expect(details).toContainEqual(expect.stringMatching(/^Nature: /));
   });
 });

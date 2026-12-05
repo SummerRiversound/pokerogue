@@ -1,6 +1,7 @@
 import { globalScene } from "#app/global-scene";
 import { Button } from "#enums/buttons";
-import { UiHandler } from "#ui/ui-handler";
+import { PokemonInfoContainer } from "#ui/pokemon-info-container";
+import { type ScreenText, UiHandler } from "#ui/ui-handler";
 
 export class EggHatchSceneUiHandler extends UiHandler {
   public eggHatchContainer: Phaser.GameObjects.Container;
@@ -46,6 +47,14 @@ export class EggHatchSceneUiHandler extends UiHandler {
     }
 
     return globalScene.ui.getMessageHandler().processInput(button);
+  }
+
+  /** The hatched Pokémon's info box, once it shows, beside the message that names the Pokémon */
+  public override getScreenText(): ScreenText {
+    const info = this.eggHatchContainer.list.find(
+      (obj): obj is PokemonInfoContainer => obj instanceof PokemonInfoContainer && obj.visible,
+    );
+    return { options: [], ...(info ? { details: info.getScreenText() } : {}) };
   }
 
   setCursor(_cursor: number): boolean {
