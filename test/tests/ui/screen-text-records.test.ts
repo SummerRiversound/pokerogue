@@ -9,7 +9,9 @@ import { GameManager } from "#test/framework/game-manager";
 import type { AchvsUiHandler } from "#ui/achvs-ui-handler";
 import type { GameStatsUiHandler } from "#ui/game-stats-ui-handler";
 import type { RunHistoryUiHandler } from "#ui/run-history-ui-handler";
+import { RunDisplayMode } from "#ui/run-info-ui-handler";
 import type { ScreenText } from "#ui/ui-handler";
+import { getBiomeName } from "#utils/common";
 import Phaser from "phaser";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOOKS, renderLook, stripAnsi } from "../../../scripts/terminal/looks";
@@ -328,6 +330,21 @@ describe("UI - records screen text", () => {
     game.scene.ui.processInput(Button.LEFT);
     await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.RUN_HISTORY));
     game.scene.ui.processInput(Button.CANCEL);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.COMMAND));
+  });
+
+  it("opens a saved run's preview (Right on a save slot) with its wave and biome, and Left leaves it", async () => {
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    const session = game.scene.gameData.parseSessionData(JSON.stringify(game.scene.gameData.getSessionSaveData()));
+    await game.scene.ui.setOverlayMode(UiMode.RUN_INFO, session, RunDisplayMode.SESSION_PREVIEW);
+    await vi.waitFor(() => expect(game.scene.ui.getScreenText()?.groups).toBeDefined());
+
+    const options = game.scene.ui.getScreenText()?.options ?? [];
+    expect(options).toContain("Wave 1");
+    expect(options).toContain(getBiomeName(session.arena.biome));
+    expect(options.some(option => option.startsWith("Pikachu"))).toBe(true);
+
+    game.scene.ui.processInput(Button.LEFT);
     await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.COMMAND));
   });
 });

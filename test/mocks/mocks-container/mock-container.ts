@@ -184,7 +184,7 @@ export class MockContainer implements MockGameObject {
     return { width: this.width, height: this.height };
   }
 
-  // Corners the records screens (achievements, run history and info) place their text against
+  // Corners the records screens (achievements, run history and info, a save's preview) place their text against
   getTopRight() {
     return { x: 0, y: 0 };
   }
@@ -198,6 +198,10 @@ export class MockContainer implements MockGameObject {
   }
 
   getBottomCenter() {
+    return { x: 0, y: 0 };
+  }
+
+  getTopCenter() {
     return { x: 0, y: 0 };
   }
 
