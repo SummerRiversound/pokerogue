@@ -38,7 +38,7 @@ export class MockTextureManager {
       text: this.text.bind(this),
       rexBBCodeText: this.rexBBCodeText.bind(this),
       rexInputText: this.rexInputText.bind(this),
-      bitmapText: this.text.bind(this),
+      bitmapText: this.bitmapText.bind(this),
       displayList: this.displayList,
       video: () => new MockVideoGameObject(),
     };
@@ -106,6 +106,11 @@ export class MockTextureManager {
     const text = new MockText(this, x, y, content, styleOptions);
     this.list.push(text);
     return text;
+  }
+
+  /** A bitmap text takes its font's key before its text (an item icon's stack count) */
+  bitmapText(x, y, _font, content) {
+    return this.text(x, y, content, undefined);
   }
 
   rexBBCodeText(x, y, content, styleOptions) {
