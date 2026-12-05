@@ -82,12 +82,14 @@ const transitionModes = [
 ];
 
 /**
- * The pages that cover the whole screen, the battle message box under them out of view; the scenes that type their
- * lines in that box (evolution, egg hatching) are not among them
+ * The pages that cover the whole screen, the battle message box under them out of view (the egg hatch summary too,
+ * which opens without a transition); the scenes that type their lines in that box (evolution, egg hatching) are not
+ * among them
  */
-const fullScreenModes: UiMode[] = transitionModes.filter(
-  mode => mode !== UiMode.EVOLUTION_SCENE && mode !== UiMode.EGG_HATCH_SCENE,
-);
+const fullScreenModes: UiMode[] = [
+  ...transitionModes.filter(mode => mode !== UiMode.EVOLUTION_SCENE && mode !== UiMode.EGG_HATCH_SCENE),
+  UiMode.EGG_HATCH_SUMMARY,
+];
 
 const noTransitionModes = [
   UiMode.TITLE,
