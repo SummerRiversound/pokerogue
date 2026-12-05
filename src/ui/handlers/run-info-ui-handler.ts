@@ -306,6 +306,9 @@ export class RunInfoUiHandler extends UiHandler {
           globalScene.inputController?.getIconForLatestInputRecorded(SettingKeyboard.BUTTON_CYCLE_FORM),
         );
       }
+      // The key icon left of each line, read as the key it shows
+      this.pictureLabels.set(shinyButtonText, "R");
+      this.pictureLabels.set(formButtonText, "F");
       hallofFameInstructionContainer.add([shinyButtonText, shinyButtonElement]);
 
       hallofFameInstructionContainer.add([formButtonText, formButtonElement]);

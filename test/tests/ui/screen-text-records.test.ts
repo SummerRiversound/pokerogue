@@ -262,7 +262,7 @@ describe("UI - records screen text", () => {
           "MAP",
           "SUPER_EXP_CHARM",
           "SHINY_CHARM",
-        ].map(name => ({ name }) as ModifierOverride),
+        ].map(name => ({ name, ...(name === "EXP_SHARE" ? { count: 2 } : {}) }) as ModifierOverride),
       )
       .startingHeldItems([{ name: "LEFTOVERS" }]);
     await game.classicMode.startBattle(SpeciesId.PIKACHU);
@@ -281,6 +281,9 @@ describe("UI - records screen text", () => {
     const lastItem = left.findLastIndex(row => /EXP\. Share|Lure|Amulet Coin|Charm|Map/.test(row));
     expect(lastItem).toBeGreaterThan(-1);
     expect(lastItem).toBeLessThan(length);
+    // Each icon's stack count reads as the number the game draws on it
+    expect(left).toContainEqual(expect.stringMatching(/^Exp\. All 2$/));
+    expect(left.join(" ")).not.toContain("item-count");
     expect(info?.details).toEqual(["E Held Items"]);
 
     // E swaps each box's details for its held items; the box still says whose they are
@@ -288,7 +291,7 @@ describe("UI - records screen text", () => {
     const held = game.scene.ui.getScreenText();
     const box = held?.options?.slice(held.groups?.[0].count) ?? [];
     expect(box[0]).toBe("Pikachu");
-    expect(box.join(" ")).toContain("Leftovers");
+    expect(box.join(" ")).toMatch(/Leftovers 1/);
 
     game.scene.ui.processInput(Button.LEFT);
     await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.RUN_HISTORY));
@@ -306,6 +309,10 @@ describe("UI - records screen text", () => {
     await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.RUN_INFO));
 
     expect(game.scene.ui.getScreenText()?.options?.[0]).toMatch(/^Victory/);
+    // The keys that open the two pages, named as the game's key icons beside them show them
+    expect(game.scene.ui.getScreenText()?.options).toEqual(
+      expect.arrayContaining(["R View Hall of Fame!", "F View ending art!"]),
+    );
     // R shows the hall of fame over the details, with the party named; R again hides it
     game.scene.ui.processInput(Button.CYCLE_SHINY);
     expect(game.scene.ui.getScreenText()?.options).toContain("Pikachu");
