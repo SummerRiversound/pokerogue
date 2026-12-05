@@ -109,8 +109,9 @@ describe("UI - menu screen text", () => {
 
     const screen = game.scene.ui.getScreenText();
     expect(screen?.groups).toEqual([{ count: rows, columns: 1, shownRows: { first: 0, count: shown } }]);
-    // The tabs along the top, the open one in brackets
-    expect(screen?.message).toMatch(/^\[General\] · Display · Audio/);
+    // The tabs along the top, the open one in brackets, between the keys the game's icons show for the previous
+    // and next tab
+    expect(screen?.message).toMatch(/^F ‹ \[General\] · Display · Audio.* › R$/);
 
     // What the game highlights: the row its cursor fields point at, and that row's value drawn in the chosen colour
     const selectedColor = getTextColor(TextStyle.SETTINGS_SELECTED);
@@ -160,7 +161,7 @@ describe("UI - menu screen text", () => {
       { count: challenges.length, columns: 1, shownRows: { first: 0, count: 6 } },
       { count: 1, columns: 1 },
     ]);
-    expect(screen?.message).toMatch(/^\[.+\]( · .+)+$/);
+    expect(screen?.message).toMatch(/^F ‹ \[.+\]( · .+)+ › R$/);
 
     // What the game highlights: Start when its cursor is shown, else the challenge row its cursor fields point at
     const check = (drawn: string | undefined) => {
