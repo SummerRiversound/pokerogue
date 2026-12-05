@@ -108,9 +108,13 @@ export class TabMenu extends Phaser.GameObjects.Container {
     }
   }
 
-  /** @returns The tab labels in a row as plain text, the selected one in brackets */
+  /**
+   * @returns The tab labels in a row as plain text, the selected one in brackets, between the keys the navigation
+   * icons show for the previous (F) and next (R) tab
+   */
   public getScreenText(): string {
-    return this.labels.map((label, i) => (i === this.selectedIndex ? `[${label}]` : label)).join(" · ");
+    const tabs = this.labels.map((label, i) => (i === this.selectedIndex ? `[${label}]` : label)).join(" · ");
+    return `F ‹ ${tabs} › R`;
   }
 
   public setIndex(index: number): void {
