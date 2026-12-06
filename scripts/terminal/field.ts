@@ -126,6 +126,15 @@ export const describeStatus = (scene: BattleScene): string[] => [
   `₽${scene.money.toLocaleString()}`,
 ];
 
+/**
+ * What a mystery encounter's picture shows on the foes' side of the field (the Pokémon, people and items on it), while
+ * the game shows it: from the encounter's start through its options, until it is hidden or a battle takes its place
+ */
+export function describePicture(scene: BattleScene): string[] {
+  const picture = scene.currentBattle?.mysteryEncounter?.introVisuals;
+  return picture && scene.field.getIndex(picture) > -1 ? picture.getShownNames() : [];
+}
+
 /** The effects on the field (weather, terrain, each side's), as the arena flyout lists them */
 export const describeEffects = (scene: BattleScene): string[] => scene.arenaFlyout?.getEffectLines() ?? [];
 

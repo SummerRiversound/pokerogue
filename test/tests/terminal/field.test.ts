@@ -4,15 +4,18 @@ import { BattleType } from "#enums/battle-type";
 import { BerryType } from "#enums/berry-type";
 import { BiomeId } from "#enums/biome-id";
 import { MoveId } from "#enums/move-id";
+import { MysteryEncounterType } from "#enums/mystery-encounter-type";
 import { SpeciesId } from "#enums/species-id";
 import { StatusEffect } from "#enums/status-effect";
 import { WeatherType } from "#enums/weather-type";
+import type { ModifierTypeOption } from "#modifiers/modifier-type";
 import { GameManager } from "#test/framework/game-manager";
 import Phaser from "phaser";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   describeEffects,
   describeField,
+  describePicture,
   describeSideItems,
   describeStatus,
 } from "../../../scripts/terminal/field";
@@ -155,6 +158,37 @@ describe("Terminal client - the battle field", () => {
 
     await game.phaseInterceptor.to("SummonPhase");
     expect(describeField(game.scene).map(row => row.foe)).toEqual([true, false]);
+  });
+
+  it("names the Pokémon and item a mystery encounter's picture shows, left to right, in every look", async () => {
+    game.override.startingWave(12).mysteryEncounterChance(100);
+    await game.runToMysteryEncounter(MysteryEncounterType.FIGHT_OR_FLIGHT, [SpeciesId.BULBASAUR]);
+    const encounter = game.scene.currentBattle.mysteryEncounter!;
+    const guard = encounter.enemyPartyConfigs[0].pokemonConfigs![0].species.getName();
+    const item = (encounter.misc as ModifierTypeOption).type.name;
+    // The guarding Pokémon stands left of its item; your Pokémon is not sent out before the encounter's choice
+    const picture = describePicture(game.scene);
+    expect(picture).toEqual([guard, item]);
+
+    const frame: Frame = {
+      status: [],
+      field: describeField(game.scene),
+      picture,
+      log: [],
+      options: [],
+      details: [],
+      waiting: false,
+      footer: { kind: "notice", text: "" },
+    };
+    for (const look of LOOKS) {
+      expect(stripAnsi(renderLook(look, frame, labels, 80)), look).toContain(`${guard} · ${item}`);
+    }
+  });
+
+  it("names the people a mystery encounter's picture shows, a person drawn for it alone by the line they speak", async () => {
+    game.override.startingWave(12).mysteryEncounterChance(100);
+    await game.runToMysteryEncounter(MysteryEncounterType.FIELD_TRIP, [SpeciesId.BULBASAUR]);
+    expect(describePicture(game.scene)).toEqual(["Preschooler", "Preschooler", "Teacher"]);
   });
 
   it("names the biome on the top line before the wave and money, as the battle background shows it", async () => {
