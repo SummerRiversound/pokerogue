@@ -56,6 +56,8 @@ export interface Frame {
   /** Facts for the top line (biome, wave, money) */
   status: string[];
   field: FieldRow[];
+  /** What a mystery encounter's picture shows where the foes stand (its Pokémon, people and items), by name */
+  picture?: string[];
   /** What the arena flyout lists: the weather, the terrain and each side's effects, one line per side */
   effects?: string[];
   /** Each side's items that belong to no one Pokémon (charms, lures), as the modifier bars show them */
@@ -259,12 +261,21 @@ const fieldLines = (
  * one Pokémon, indented as a Pokémon's own items are, then the arena's effects; every line within `width`
  */
 const fieldBlock = (frame: Frame, labels: LookLabels, columns: { name: number; types: number }, width: number) => [
+  ...pictureLines(frame, width - 5).map((line, i) => `${i === 0 ? dim(fitPlain(labels.foe, 4)) : "    "} ${line}`),
   ...[true, false].flatMap(foe => [
     ...frame.field.filter(row => row.foe === foe).flatMap(row => fieldLines(row, labels, columns, width)),
     ...sideItemLines(frame, labels, foe, width - 5).map(line => `     ${line}`),
   ]),
   ...effectLines(frame, width),
 ];
+
+/** What a mystery encounter's picture shows, its names in bold, wrapped to `width`; none without a picture */
+const pictureLines = (frame: Frame, width: number): string[] =>
+  packParts(
+    (frame.picture ?? []).map(name => bold(name)),
+    dim(" · "),
+    width,
+  );
 
 /** ▶ before the name of the target being chosen, where the game flashes it; a space otherwise */
 const targetMark = (row: FieldRow) => (row.targeted ? accent("▶") : " ");
@@ -752,7 +763,7 @@ function minimal(frame: Frame, labels: LookLabels, width: number): string {
   const columns = fieldColumns(frame.field);
   const dimmed = behind(frame);
   const lines = [dimmed(topLine(bold(accent(labels.title)), frame, width)), ""];
-  if (frame.field.length > 0) {
+  if (frame.field.length > 0 || frame.picture?.length) {
     lines.push(...[...fieldBlock(frame, labels, columns, width - 2)].map(line => dimmed(`  ${line}`)), "");
   }
   if (frame.log.length > 0) {
@@ -810,14 +821,18 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
         };
       });
     const items = sideItemLines(frame, labels, foe, room);
-    if (boxes.length + items.length === 0) {
+    // A mystery encounter's picture stands where the foes do
+    const picture = foe ? pictureLines(frame, room) : [];
+    if (boxes.length + items.length + picture.length === 0) {
       continue;
     }
     const boxWidth = Math.max(
       ...boxes.flatMap(({ nameLine, hpLine, extras }) => [nameLine, hpLine, ...extras]).map(displayWidth),
       ...items.map(displayWidth),
+      ...picture.map(displayWidth),
     );
     const indent = foe ? " ".repeat(Math.max(2, width - 2 - boxWidth)) : "  ";
+    lines.push(...picture.map(line => dimmed(indent + line)));
     for (const { row, nameLine, hpLine, extras } of boxes) {
       lines.push(
         dimmed(indent.slice(0, -1) + targetMark(row) + nameLine),

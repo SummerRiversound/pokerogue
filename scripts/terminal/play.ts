@@ -44,7 +44,14 @@ import { dirname, join } from "node:path";
 import i18next from "i18next";
 import Phaser from "phaser";
 import BBCodeText from "phaser4-rex-plugins/plugins/bbcodetext";
-import { describeEffects, describeField, describeSideItems, describeStatus, widestStatus } from "./field";
+import {
+  describeEffects,
+  describeField,
+  describePicture,
+  describeSideItems,
+  describeStatus,
+  widestStatus,
+} from "./field";
 import { arrowsByPosition, arrowToward, findOption, groupAround, keysFor } from "./find-option";
 import {
   type Frame,
@@ -458,6 +465,7 @@ const buildFrame = (): Frame => {
   return {
     status: battle ? describeStatus(scene) : [],
     field: describeField(scene),
+    picture: describePicture(scene),
     ...(battle
       ? { effects: describeEffects(scene), sideItems: describeSideItems(scene), statusWidth: widestStatus() }
       : {}),
