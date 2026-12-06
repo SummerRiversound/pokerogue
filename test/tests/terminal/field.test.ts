@@ -1,5 +1,6 @@
 import { Gender } from "#data/gender";
 import { AbilityId } from "#enums/ability-id";
+import { BattleType } from "#enums/battle-type";
 import { BerryType } from "#enums/berry-type";
 import { BiomeId } from "#enums/biome-id";
 import { MoveId } from "#enums/move-id";
@@ -9,7 +10,12 @@ import { WeatherType } from "#enums/weather-type";
 import { GameManager } from "#test/framework/game-manager";
 import Phaser from "phaser";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { describeEffects, describeField, describeSideItems, describeStatus } from "../../../scripts/terminal/field";
+import {
+  describeEffects,
+  describeField,
+  describeSideItems,
+  describeStatus,
+} from "../../../scripts/terminal/field";
 import { type Frame, LOOKS, renderLook, stripAnsi } from "../../../scripts/terminal/looks";
 
 const labels = { title: "", battle: "", log: "", message: "", actions: "", you: "You", foe: "Foe", next: "" };
@@ -130,6 +136,25 @@ describe("Terminal client - the battle field", () => {
       const bar = stripAnsi(renderLook(look, frame, labels, 80)).match(/[█░│]{10,}/)?.[0];
       expect(bar?.split("│"), look).toHaveLength(3);
     }
+  });
+
+  it("shows a trainer's Pokémon and yours only once each is sent out, as the game reveals them", async () => {
+    game.override.battleType(BattleType.TRAINER);
+    await game.classicMode.runToSummon(SpeciesId.BULBASAUR);
+    // The trainer has appeared; neither side has thrown its Poké Ball yet
+    expect(describeField(game.scene)).toEqual([]);
+
+    await game.phaseInterceptor.to("SummonPhase");
+    await game.phaseInterceptor.to("SummonPhase");
+    expect(describeField(game.scene).map(row => row.foe)).toEqual([true, false]);
+  });
+
+  it("shows a wild Pokémon once it has appeared and yours once it is sent out", async () => {
+    await game.classicMode.runToSummon(SpeciesId.BULBASAUR);
+    expect(describeField(game.scene).map(row => row.foe)).toEqual([true]);
+
+    await game.phaseInterceptor.to("SummonPhase");
+    expect(describeField(game.scene).map(row => row.foe)).toEqual([true, false]);
   });
 
   it("names the biome on the top line before the wave and money, as the battle background shows it", async () => {

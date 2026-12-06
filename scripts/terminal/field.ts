@@ -58,12 +58,18 @@ function revealedMoves(pokemon: Pokemon): string[] {
   return texts.map(text => text?.text?.replace(/\s+/g, " ").trim() ?? "").filter(text => text && text !== "???");
 }
 
-/** Describe the Pokémon on the field, foes first as the game places them above your side */
+/**
+ * Describe the Pokémon on the field whose info boxes the game shows, foes first as the game places them above your
+ * side. A Pokémon's info box appears as the game reveals it: a wild one's with the line saying it appeared, a sent-out
+ * one's as its Poké Ball opens (after the send-out line), and goes as it faints, is caught or is called back.
+ */
 export function describeField(scene: BattleScene): FieldRow[] {
   // While a move's target is chosen, the game flashes the targeted Pokémon and bobs its info box
   const handler = scene.ui.getHandler();
   const targeted = handler instanceof TargetSelectUiHandler ? handler.getHighlightedTargets() : [];
-  return [...scene.getField(true)]
+  return scene
+    .getField(true)
+    .filter(pokemon => pokemon.isOnField() && pokemon.getBattleInfo()?.visible)
     .sort((a, b) => Number(a.isPlayer()) - Number(b.isPlayer()))
     .map(pokemon => {
       const foe = !pokemon.isPlayer();
