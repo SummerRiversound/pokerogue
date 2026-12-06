@@ -43,6 +43,8 @@ export interface ScreenText {
   }[];
   /** Other text shown beside the options, such as what has been chosen so far */
   details?: string[];
+  /** Whether the screen ignores the cancel button, so there is no going back from it (the Map's biome choice) */
+  blocksCancel?: boolean;
 }
 
 /**

@@ -98,6 +98,11 @@ describe("Terminal client - key help", () => {
     expect(shown(undefined)).toEqual(["T", "Q"]);
   });
 
+  it("drops going back on a screen that ignores the cancel button", () => {
+    const biomes = { options: ["Grassy Field", "Metropolis", "Lake"], cursor: 0, blocksCancel: true };
+    expect(shown(biomes)).toEqual(["↑↓←→", "Space", "T", "Q"]);
+  });
+
   it("keeps the arrows on a scrolling screen with no cursor, where they scroll", () => {
     const stats = {
       options: Array.from({ length: 30 }, (_, i) => `Stat ${i}`),

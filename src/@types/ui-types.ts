@@ -63,6 +63,11 @@ export interface OptionMenuSettings {
   readonly yOffset?: number;
   /** Whether to prevent using the cancel button as a shorcut to selecting the last option in the menu. */
   readonly blockCancelButton?: boolean;
+  /**
+   * What the menu asks, for front ends that cannot see the screen (screen readers, text clients), where the game
+   * draws no question of its own over it and leaves an older message in the message box
+   */
+  readonly heading?: string;
   /** Optional delay (in ms) before the player is allowed to make a selection. */
   readonly inputDelay?: number;
   /** Whether to allow bypassing the inputDelay with the cancel button. */

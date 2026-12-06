@@ -101,17 +101,19 @@ export interface KeyRoles {
 /**
  * Keep the key help to the keys that do something on this screen. With no cursor there is nothing to select, and
  * the arrows only scroll a screen that scrolls (game stats); a screen of its own (it lists options, maybe none, as
- * an empty run history does) is still left with back, while the battle's message box is not. `/` searches only a
- * group of {@linkcode SEARCHABLE} or more options.
+ * an empty run history does) is still left with back, while the battle's message box is not, nor a screen that
+ * ignores the cancel button (the Map's biome choice). `/` searches only a group of {@linkcode SEARCHABLE} or more
+ * options.
  * @param keys - Every key the help can name, by the key as shown
- * @param screen - The screen's options, cursor and groups
+ * @param screen - The screen's options, cursor and groups, and whether it ignores the cancel button
  * @returns The keys to show, in the order given
  */
 export function keysFor<T extends [key: string, does: string]>(
   keys: readonly T[],
-  screen: { options?: readonly string[]; cursor?: number; groups?: Groups } | undefined,
+  screen: { options?: readonly string[]; cursor?: number; groups?: Groups; blocksCancel?: boolean } | undefined,
   roles: KeyRoles,
 ): T[] {
+  const goesBack = !screen?.blocksCancel;
   const total = screen?.options?.length ?? 0;
   if (screen?.cursor === undefined || total === 0) {
     const scrolls = screen?.groups?.some(group => group.shownRows) ?? false;
@@ -121,9 +123,9 @@ export function keysFor<T extends [key: string, does: string]>(
         !roles.select.includes(key)
         && key !== roles.search
         && (key !== roles.arrows || scrolls)
-        && (key !== roles.back || ownScreen),
+        && (key !== roles.back || (ownScreen && goesBack)),
     );
   }
   const searchable = groupAround(screen.groups, total, screen.cursor).count >= SEARCHABLE;
-  return keys.filter(([key]) => searchable || key !== roles.search);
+  return keys.filter(([key]) => (searchable || key !== roles.search) && (goesBack || key !== roles.back));
 }

@@ -1,12 +1,14 @@
 import { getSessionDataLocalStorageKey } from "#app/account";
 import { bypassLogin } from "#constants/app-constants";
 import { AbilityId } from "#enums/ability-id";
+import { BiomeId } from "#enums/biome-id";
 import { Button } from "#enums/buttons";
 import { GameModes } from "#enums/game-modes";
 import { MoveId } from "#enums/move-id";
 import { SpeciesId } from "#enums/species-id";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
+import { SelectBiomePhase } from "#phases/select-biome-phase";
 import type { TitlePhase } from "#phases/title-phase";
 import { GameManager } from "#test/framework/game-manager";
 import type { BaseSettingsUiHandler } from "#ui/base-settings-ui-handler";
@@ -234,5 +236,30 @@ describe("UI - menu screen text", () => {
     }
     game.scene.ui.processInput(Button.CANCEL);
     await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.COMMAND));
+  });
+
+  it("heads the Map's biome choice with the Map's own words and says it cannot be left", async () => {
+    game.override.startingBiome(BiomeId.PLAINS).startingModifier([{ name: "MAP" }]);
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    // The battle's last message stays in its box while the game asks where to go
+    game.scene.ui.showText("Last battle message", { delay: 0 });
+    new SelectBiomePhase().start();
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.OPTION_SELECT));
+
+    const screen = game.scene.ui.getScreenText();
+    expect(screen?.options).toEqual(["Grassy Field", "Metropolis", "Lake"]);
+    expect(screen?.message).toBe("Map: Allows you to choose your destination at a crossroads.");
+    expect(screen?.blocksCancel).toBe(true);
+    // The game ignores the cancel button there
+    game.scene.ui.processInput(Button.CANCEL);
+    expect(game.scene.ui.mode).toBe(UiMode.OPTION_SELECT);
+  });
+
+  it("lets an option list that takes the cancel button be left", async () => {
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    const options = [{ label: "Choice", handler: () => true }];
+    await game.scene.ui.setMode(UiMode.OPTION_SELECT, { options });
+    expect(game.scene.ui.getScreenText()?.blocksCancel).toBeUndefined();
+    game.scene.ui.processInput(Button.CANCEL);
   });
 });
