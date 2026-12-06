@@ -56,7 +56,8 @@ export class SelectBiomePhase extends BattlePhase {
           ? forcedBiomes
           : allBiomeLinks.filter(b => !Array.isArray(b) || !randSeedInt(b[1])).map(b => (Array.isArray(b) ? b[0] : b));
 
-      if (biomes.length > 1 && globalScene.findModifier(m => m instanceof MapModifier)) {
+      const map = globalScene.findModifier(m => m instanceof MapModifier);
+      if (biomes.length > 1 && map) {
         const biomeSelectItems = biomes.map(b => {
           return {
             label: getBiomeName(b),
@@ -70,6 +71,8 @@ export class SelectBiomePhase extends BattlePhase {
         const optionSelectConfig: OptionSelectModeConfig = {
           options: biomeSelectItems,
           blockCancelButton: true,
+          // The game asks nothing over the list; the Map's own words say what it is for
+          heading: `${map.type.name}: ${map.type.getDescription()}`,
           inputDelay: 1000,
           yOffset: 48,
         };

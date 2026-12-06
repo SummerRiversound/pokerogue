@@ -765,6 +765,11 @@ export class MenuUiHandler extends OptionSelectUiHandler {
     return success;
   }
 
+  /** The menu closes on the cancel button, which its option lists block only to handle it here */
+  protected override blocksCancel(): boolean {
+    return false;
+  }
+
   public override processInput(button: Button): boolean {
     const ui = this.getUi();
 

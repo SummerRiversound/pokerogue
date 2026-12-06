@@ -542,14 +542,22 @@ export abstract class BaseOptionSelectUiHandler<T extends OptionSelectItem> exte
     return true;
   }
 
+  /** Whether the cancel button does nothing here: a menu that handles it itself says it does something */
+  protected blocksCancel(): boolean {
+    return !!this.config?.blockCancelButton;
+  }
+
   /**
    * Lists every option, including those scrolled out of view, with the cursor counted from the first; a list too long
-   * for its box says which rows the box shows
+   * for its box says which rows the box shows. A menu given a heading asks it, in place of an older message the game
+   * leaves in the message box.
    */
   public override getScreenText(): ScreenText {
     const scrolls = this.options.length > this.maxOptions;
     return {
       ...super.getScreenText(),
+      ...(this.config?.heading ? { message: this.config.heading } : {}),
+      ...(this.blocksCancel() ? { blocksCancel: true } : {}),
       options: this.options.map(option => stripScreenTextFormatting(option.displayLabel ?? option.label)),
       cursor: this.cursor + this.scrollCursor,
       ...(scrolls
