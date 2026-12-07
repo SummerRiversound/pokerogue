@@ -89,8 +89,8 @@ Move animations are turned off, since they are never seen.
 
 ## Release
 
-`npm run term:package -- <version>` builds `dist/release/pokerogue-term-<version>.zip`, which runs with Node alone: the bundle in `game/`, `locales/` and the game data in `assets/`, jsdom in `node_modules/`, `start.sh` / `start.cmd` and a `README.txt` for players (both in `release/` here). Upload it to a GitHub release on the fork:
+`npm run term:package -- <version>` builds `dist/release/pokerogue-term-<version>.zip`, which runs with Node alone: the bundle in `game/`, jsdom in `node_modules/`, `start.sh` / `start.cmd` and a `README.txt` for players (both in `release/` here). The zip ships none of the game's text or data. `game/data-source.json` names the official repositories and the commits of the checked-out `locales` and `assets` (both must be clean), and the client downloads each file from there on first use into `~/.pokerogue-term/data/` (`game-files.ts`); only the data files a checkout has are downloaded. Upload the zip to a GitHub release on the fork:
 
 ```bash
-gh release create v<version> --repo SummerRiversound/pokerogue --target <commit> --title "…" --notes-file <notes> dist/release/pokerogue-term-<version>.zip
+gh release create v<version> --repo SummerRiversound/pokerogue --target <full commit sha> --title "…" --notes-file <notes> dist/release/pokerogue-term-<version>.zip
 ```

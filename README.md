@@ -36,6 +36,9 @@ This fork adds an unofficial client that plays PokéRogue as text in a terminal,
 The game follows the terminal's language; `POKEROGUE_TERM_LANG=ko sh start.sh` or `POKEROGUE_TERM_LANG=en sh start.sh` chooses it. The keys are listed in `README.txt` inside the zip.
 터미널 언어를 따라 한국어나 영어로 나옵니다. `POKEROGUE_TERM_LANG=ko sh start.sh`처럼 직접 정할 수도 있습니다. 키 설명은 압축 안의 `README.txt`에 있습니다.
 
+The zip holds no game text or data. The first run downloads them once from PokéRogue's official repositories ([pokerogue-locales](https://github.com/pagefaultgames/pokerogue-locales), [pokerogue-assets](https://github.com/pagefaultgames/pokerogue-assets)), so it needs an internet connection.
+압축 파일에는 게임의 글과 데이터가 들어 있지 않습니다. 처음 실행할 때 PokéRogue 공식 저장소([pokerogue-locales](https://github.com/pagefaultgames/pokerogue-locales), [pokerogue-assets](https://github.com/pagefaultgames/pokerogue-assets))에서 한 번 받으므로, 처음에는 인터넷 연결이 필요합니다.
+
 ## Run from source / 소스에서 실행
 
 On the `feat/screen-text-prototype` branch, after the setup in [scripts/terminal/README.md](./scripts/terminal/README.md):

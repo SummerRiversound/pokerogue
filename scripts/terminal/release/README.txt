@@ -35,6 +35,15 @@ T                화면 모양 바꾸기 / switch the look
 Q                끝내기 / quit
 마우스 / Mouse    클릭하면 이동, 다시 클릭하면 선택 / click to move, click again to select
 
+게임 데이터 / Game data
+----------------------
+이 압축 파일에는 게임의 글(포켓몬 이름 등)과 데이터가 들어 있지 않습니다.
+처음 실행할 때 PokéRogue 공식 저장소(pagefaultgames/pokerogue-locales, pokerogue-assets)에서
+한 번 받아 ~/.pokerogue-term/data/ 에 저장하므로, 처음에는 인터넷 연결이 필요합니다.
+This zip holds none of the game's text (Pokémon names and so on) or data. The first run downloads them once
+from PokéRogue's official repositories (pagefaultgames/pokerogue-locales, pokerogue-assets) into
+~/.pokerogue-term/data/, so it needs an internet connection.
+
 세이브와 설정 / Saves and settings
 ---------------------------------
 ~/.pokerogue-term/ 에 저장됩니다 (오류 기록은 errors.log).

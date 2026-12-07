@@ -3,12 +3,17 @@
  * Import this before anything that loads Phaser or the game.
  */
 
-import { appendFileSync, mkdirSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import { createFileStorage } from "./file-storage";
+import { createGameFileReader, type GameDataSource } from "./game-files";
+import { stopLoading } from "./loading";
+
+// Node's own fetch, kept before the game's stand-in below replaces it
+const download = globalThis.fetch.bind(globalThis);
 
 // Phaser and the game log constantly from the moment they load; only the screen belongs on the terminal,
 // so errors go to a file and the rest is dropped
@@ -79,18 +84,42 @@ window.HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElemen
   });
 } as any;
 
-// Serve the files the game fetches straight from the repository: translations from `locales`, data from `assets`
+// Serve the files the game fetches: from the repository's `locales` and `assets`, or in a release (which ships
+// neither, only `data-source.json` beside the bundle) downloaded once from the official repositories
+const sourceFile = fileURLToPath(new URL("./data-source.json", import.meta.url));
+const source: GameDataSource | undefined = existsSync(sourceFile)
+  ? JSON.parse(readFileSync(sourceFile, "utf8"))
+  : undefined;
+const readGameFile = createGameFileReader({
+  root: process.cwd(),
+  cacheDir: join(homedir(), ".pokerogue-term", "data"),
+  ...(source ? { source } : {}),
+  download: async url => {
+    const response = await download(url);
+    if (response.status === 404) {
+      return;
+    }
+    if (!response.ok) {
+      throw new Error(`${url}: HTTP ${response.status}`);
+    }
+    return Buffer.from(await response.arrayBuffer());
+  },
+});
 setGlobal("fetch", async (input: string | URL | Request): Promise<Response> => {
   const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost/");
   const path = decodeURIComponent(url.pathname).replace(/^\//, "");
-  // Only the tackle animation is checked out; every move shows it
-  const file = path.startsWith("locales/")
-    ? path
-    : join("assets", path.startsWith("battle-anims/") ? "battle-anims/tackle.json" : path);
   try {
-    return new Response(await readFile(file), { status: 200 });
-  } catch {
-    return new Response("", { status: 404 });
+    const body = await readGameFile(path);
+    return body ? new Response(body, { status: 200 }) : new Response("", { status: 404 });
+  } catch (error) {
+    // The first run of a release has nothing cached; without a connection the game cannot start
+    stopLoading();
+    console.error(error);
+    process.stderr.write(
+      "게임 데이터를 받지 못했어요. 처음 실행할 때는 인터넷 연결이 필요해요.\n"
+        + "Could not download the game data. The first run needs an internet connection.\n",
+    );
+    process.exit(1);
   }
 });
 

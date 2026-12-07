@@ -275,19 +275,19 @@ if (
 }
 startLoading(labels.loadingData);
 
-/** Ask which look to play in, showing a sample screen in the highlighted look */
+/** Ask which look to play in, showing a sample screen in the highlighted look (made-up names: a release ships no game text) */
 async function chooseLook(): Promise<LookName> {
   const sample: Frame =
     language === "ko"
       ? {
           status: ["웨이브 3", "₽1,240"],
           field: [
-            { foe: true, name: "구구", level: 3, hp: 6, maxHp: 14 },
-            { foe: false, name: "이상해씨", level: 6, hp: 19, maxHp: 22 },
+            { foe: true, name: "솜털새", level: 3, hp: 6, maxHp: 14 },
+            { foe: false, name: "새싹몬", level: 6, hp: 19, maxHp: 22 },
           ],
-          log: ["야생 구구의 모래뿌리기!", "이상해씨의 덩굴채찍! 효과는 굉장했다!"],
-          prompt: "이상해씨는 무엇을 할까?",
-          options: ["싸운다", "볼", "포켓몬", "도망간다"],
+          log: ["야생 솜털새가 모래를 뿌렸다!", "새싹몬의 덩굴 공격! 효과가 굉장했다!"],
+          prompt: "새싹몬은 무엇을 할까?",
+          options: ["싸운다", "볼", "파티", "도망간다"],
           cursor: 0,
           groups: [{ count: 4, columns: 2 }],
           details: [],
@@ -297,12 +297,12 @@ async function chooseLook(): Promise<LookName> {
       : {
           status: ["Wave 3", "₽1,240"],
           field: [
-            { foe: true, name: "Pidgey", level: 3, hp: 6, maxHp: 14 },
-            { foe: false, name: "Bulbasaur", level: 6, hp: 19, maxHp: 22 },
+            { foe: true, name: "Fluffbird", level: 3, hp: 6, maxHp: 14 },
+            { foe: false, name: "Sproutling", level: 6, hp: 19, maxHp: 22 },
           ],
-          log: ["The wild Pidgey used Sand Attack!", "Bulbasaur used Vine Whip! It's super effective!"],
-          prompt: "What will Bulbasaur do?",
-          options: ["Fight", "Ball", "Pokémon", "Run"],
+          log: ["The wild Fluffbird threw sand!", "Sproutling lashed out with a vine! It's super effective!"],
+          prompt: "What will Sproutling do?",
+          options: ["Fight", "Ball", "Party", "Run"],
           cursor: 0,
           groups: [{ count: 4, columns: 2 }],
           details: [],
