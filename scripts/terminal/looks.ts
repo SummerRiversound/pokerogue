@@ -409,6 +409,22 @@ function wrapWords(text: string, width: number): string[] {
 }
 
 /** The last `count` messages wrapped to `width`: older ones dim, the newest one plain */
+/**
+ * The newest messages that fit whole in `height` lines of `width`, oldest first: older ones dim, the newest plain.
+ * A newest message taller than the room keeps its last lines.
+ */
+function logLinesWithin(log: string[], height: number, width: number): string[] {
+  const lines: string[] = [];
+  for (let i = log.length - 1; i >= 0; i--) {
+    const wrapped = wrapPlain(log[i], width).map(part => (i === log.length - 1 ? part : dim(part)));
+    if (lines.length + wrapped.length > height) {
+      return lines.length > 0 ? lines : wrapped.slice(-height);
+    }
+    lines.unshift(...wrapped);
+  }
+  return lines;
+}
+
 const logLines = (log: string[], count: number, width: number) =>
   log
     .slice(-count)
@@ -797,7 +813,7 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
     const logWidth = inner - 2 - fieldWidth - 3;
     const height = Math.max(fieldRows.length, 4);
     // The newest message at the bottom, next to where the choices start
-    const shown = logLines(frame.log, height, logWidth).slice(-height).map(dimmed);
+    const shown = logLinesWithin(frame.log, height, logWidth).map(dimmed);
     const log = [...new Array(height - shown.length).fill(""), ...shown];
     const rows = log.map((message, i) => `${fitStyled(fieldRows[i] ?? "", fieldWidth)} ${border("│")} ${message}`);
     sections.push([labels.battle, rows, { at: fieldWidth + 2, title: labels.log }]);
@@ -810,7 +826,8 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
     }
   }
   const drawOptions = (room: number) =>
-    optionRows(frame, room, (text, isSelected) => (isSelected ? selected(fitPlain(` ▶ ${text}`, room)) : `   ${text}`));
+    // The mark sits right before the text, as in a grid cell, so the text does not move when it is highlighted
+    optionRows(frame, room, (text, isSelected) => (isSelected ? selected(fitPlain(`  ▶${text}`, room)) : `   ${text}`));
   // Beside the details, the options line up under the battle's width when the log sits beside it, so one divider
   // runs down both sections
   const logSplit = sections.find(section => section[2])?.[2];
