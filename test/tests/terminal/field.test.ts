@@ -5,6 +5,7 @@ import { BerryType } from "#enums/berry-type";
 import { BiomeId } from "#enums/biome-id";
 import { MoveId } from "#enums/move-id";
 import { MysteryEncounterType } from "#enums/mystery-encounter-type";
+import { PokemonType } from "#enums/pokemon-type";
 import { SpeciesId } from "#enums/species-id";
 import { StatusEffect } from "#enums/status-effect";
 import { WeatherType } from "#enums/weather-type";
@@ -183,6 +184,22 @@ describe("Terminal client - the battle field", () => {
     for (const look of LOOKS) {
       expect(stripAnsi(renderLook(look, frame, labels, 80)), look).toContain(`${guard} · ${item}`);
     }
+  });
+
+  it.each([
+    { item: "a Great Ball, whose icon key names no item", reward: { name: "GREAT_BALL" as const } },
+    {
+      item: "a Tera Shard, whose icon is made for its type",
+      reward: { name: "TERA_SHARD" as const, type: PokemonType.WATER },
+    },
+  ])("names the item a mystery encounter's picture shows when it is $item", async ({ reward }) => {
+    game.override.startingWave(12).mysteryEncounterChance(100).itemRewards([reward]);
+    await game.runToMysteryEncounter(MysteryEncounterType.FIGHT_OR_FLIGHT, [SpeciesId.BULBASAUR]);
+    const encounter = game.scene.currentBattle.mysteryEncounter!;
+    const guard = encounter.enemyPartyConfigs[0].pokemonConfigs![0].species.getName();
+    const item = encounter.misc as ModifierTypeOption;
+    expect(item.type.id).toBe(reward.name);
+    expect(describePicture(game.scene)).toEqual([guard, item.type.name]);
   });
 
   it("names the people a mystery encounter's picture shows, a person drawn for it alone by the line they speak", async () => {

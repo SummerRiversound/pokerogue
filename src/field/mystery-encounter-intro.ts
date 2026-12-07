@@ -1,8 +1,10 @@
 import { globalScene } from "#app/global-scene";
 import { speciesDataRegistry } from "#app/global-species-data-registry";
 import { getBerryName } from "#data/berry";
+import { modifierTypes } from "#data/data-lists";
 import { BerryType } from "#enums/berry-type";
 import type { SpeciesId } from "#enums/species-id";
+import type { ModifierType } from "#modifiers/modifier-type";
 import { getEncounterText } from "#mystery-encounters/encounter-dialogue-utils";
 import { getSpriteKeysFromSpecies } from "#mystery-encounters/encounter-pokemon-utils";
 import type { MysteryEncounter } from "#mystery-encounters/mystery-encounter";
@@ -94,6 +96,23 @@ const firstText = (keys: string[]): string | undefined => {
   return key && i18next.t(key);
 };
 
+/** Each item type's icon, to the first item type drawn with it (a type made per use, as a Tera Shard, has none) */
+let itemTypesByIcon: Map<string, ModifierType> | undefined;
+
+/** The item type drawn with this icon, as the reward screen names it */
+function itemTypeOfIcon(icon: string): ModifierType | undefined {
+  if (!itemTypesByIcon?.size) {
+    itemTypesByIcon = new Map();
+    for (const typeFunc of Object.values(modifierTypes)) {
+      const type = typeFunc();
+      if (type.iconImage && !itemTypesByIcon.has(type.iconImage)) {
+        itemTypesByIcon.set(type.iconImage, type);
+      }
+    }
+  }
+  return itemTypesByIcon.get(icon);
+}
+
 /**
  * Name what one sprite of an encounter's picture shows: a Pokémon's species (from its species, or the species number
  * in its sprite key), an item by its icon, a person by the trainer class or trainer their sprite is drawn for
@@ -107,13 +126,14 @@ function nameOfSprite({ spriteKey, species, isPokemon, isItem, fileRoot }: Myste
   if (isItem || fileRoot === "items") {
     const berry = BerryType[/^(\w+)_berry$/.exec(spriteKey)?.[1].toUpperCase() as keyof typeof BerryType];
     return berry === undefined
-      ? firstText([
-          `modifierType:ModifierType.${spriteKey.toUpperCase()}.name`,
-          ...ITEM_NAME_KEYS.flatMap(section => [
-            `modifierType:${section}.${spriteKey}`,
-            `modifierType:${section}.${spriteKey.toUpperCase()}`,
-          ]),
-        ])
+      ? (itemTypeOfIcon(spriteKey)?.name
+          ?? firstText([
+            `modifierType:ModifierType.${spriteKey.toUpperCase()}.name`,
+            ...ITEM_NAME_KEYS.flatMap(section => [
+              `modifierType:${section}.${spriteKey}`,
+              `modifierType:${section}.${spriteKey.toUpperCase()}`,
+            ]),
+          ]))
       : getBerryName(berry);
   }
   // A trainer's sprite is named after its class, with `_f` or `_m` for a class drawn as either
@@ -582,7 +602,10 @@ export class MysteryEncounterIntroVisuals extends Phaser.GameObjects.Container {
     // Left to right, as they stand: one placed by its own offset where that puts it, the evenly spaced ones in order
     // around the middle
     const shown = this.spriteConfigs.filter((_, i) => sprites[i]?.visible).sort((a, b) => (a.x ?? 0) - (b.x ?? 0));
-    const names = shown.map(nameOfSprite);
+    // An item made for the encounter alone (a Tera Shard of one type) is the item its text names
+    const names = shown.map(
+      config => nameOfSprite(config) ?? (config.isItem ? this.encounter.dialogueTokens.itemName : undefined),
+    );
     const someoneUnnamed = shown.some((config, i) => !names[i] && !config.isItem && !config.isPokemon);
     const speakers = someoneUnnamed
       ? (this.encounter.dialogue?.intro ?? []).flatMap(({ speaker }) => (speaker ? [getEncounterText(speaker)] : []))
