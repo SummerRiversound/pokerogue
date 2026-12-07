@@ -457,9 +457,13 @@ export class SaveSlotSelectUiHandler extends MessageUiHandler {
 
   /**
    * Describe the five slots as the list the game scrolls through two at a time, each by its first lines, with
-   * the rest of the highlighted slot's lines beside
+   * the rest of the highlighted slot's lines beside; none once a slot is picked (or the list left), while the game
+   * fades the list out before the next screen opens
    */
   public override getScreenText(): ScreenText {
+    if (!this.saveSlotSelectCallback) {
+      return { ...super.getScreenText(), options: [] };
+    }
     const cursor = this.cursor + this.scrollCursor;
     const lines = this.sessionSlots.map(slot => slot.getScreenText());
     // The game shows an arrow on the highlighted slot when it holds a run, whose details Right opens
