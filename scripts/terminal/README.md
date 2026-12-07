@@ -86,3 +86,11 @@ An input file has one step per line: a key (`enter`, `back`, `up`, `down`, `left
 - `start.mjs` rebuilds the bundle when needed and runs it. The bundle (`vite build --ssr` with `vite.config.ts` here) takes every dependency in except jsdom, so Node never has to load the CommonJS ones itself.
 
 Move animations are turned off, since they are never seen.
+
+## Release
+
+`npm run term:package -- <version>` builds `dist/release/pokerogue-term-<version>.zip`, which runs with Node alone: the bundle in `game/`, `locales/` and the game data in `assets/`, jsdom in `node_modules/`, `start.sh` / `start.cmd` and a `README.txt` for players (both in `release/` here). Upload it to a GitHub release on the fork:
+
+```bash
+gh release create v<version> --repo SummerRiversound/pokerogue --target <commit> --title "…" --notes-file <notes> dist/release/pokerogue-term-<version>.zip
+```
