@@ -160,15 +160,16 @@ describe("Terminal client - screen looks", () => {
       expect(help).toContain("선택");
     });
 
-    it(`${look} draws the longest names whole in a nine-column grid 140 columns wide`, () => {
+    it(`${look} draws the longest names whole in a nine-column grid 150 columns wide, a blank after each`, () => {
       const longest = ["날개치는머리 4", "Poltchageist 4", "땅을기는날개 4", "Gouging Fire 4"];
       const options = [...longest, ...longest, "굽이치는물결 4"];
-      const grid = { ...frame, options, groups: [{ count: 9, columns: 9 }], cursor: 0 };
-      const text = stripAnsi(renderLook(look, grid, labels, 140));
+      const grid = { ...frame, options, groups: [{ count: 9, columns: 9 }], cursor: 1, details: [] };
+      const text = stripAnsi(renderLook(look, grid, labels, 150));
       for (const option of options) {
         expect(text).toContain(option);
       }
       expect(text).not.toContain("…");
+      expect(text).toMatch(/날개치는머리 4 +[▶❯]Poltchageist 4 /);
     });
 
     it(`${look} draws a group marked beside to the right of the one before it, row for row, with gaps blank`, () => {
@@ -550,6 +551,29 @@ describe("Terminal client - screen looks", () => {
       expect(lines.find(line => line.includes("이상해씨 3"))).toMatch(/개구마르 4\s+랜덤.*0001 이상해씨 ♂/);
       expect(lines.some(line => line.includes("불꽃숭이 3") && line.includes("풀 / 독"))).toBe(true);
       expect(lines.join("\n")).not.toMatch(/[«»]/);
+      // A cell's text never runs into the mark of the highlighted cell after it
+      const onAchamo = stripAnsi(renderLook(look, { ...starters, cursor: 7 }, labels, 160)).split("\n");
+      expect(onAchamo.find(line => line.includes("아차모 4"))).toMatch(
+        /나무지기 3 +[▶❯]아차모 4\s+개구마르 4\s+랜덤.*0001/,
+      );
+    });
+
+    it(`${look} puts one line of details under a taller column of options, not alone in a box beside them`, () => {
+      const { cursor: _, ...noCursor } = frame;
+      const items: Frame = {
+        ...noCursor,
+        options: ["승리! - 웨이브 50", "R 전당 보기", "행운: D", "모드: 데일리 런", "지도", "다투곰", "검은띠 1"],
+        groups: [
+          { count: 5, columns: 1 },
+          { count: 2, columns: 1, beside: true },
+        ],
+        details: ["E 도구"],
+      };
+      const lines = stripAnsi(renderLook(look, items, labels, 160)).split("\n");
+      expect(lines.find(line => line.includes("E 도구"))).not.toMatch(/웨이브|다투곰/);
+      expect(lines.findIndex(line => line.includes("E 도구"))).toBeGreaterThan(
+        lines.findIndex(line => line.includes("지도")),
+      );
     });
 
     it(`${look} draws a list beside a list when both fit whole, and the second under the first when not`, () => {
@@ -715,6 +739,21 @@ describe("Terminal client - screen looks", () => {
       expect(lines.findIndex(line => line.includes("크리티컬커터"))).toBeGreaterThan(
         lines.findIndex(line => line.includes("이상해씨")),
       );
+    });
+  }
+
+  for (const look of LOOKS) {
+    it(`${look} starts a side's items where its Pokémon's line starts while none of its Pokémon is out`, () => {
+      const battle = { ...frame, sideItems: { foe: [], you: ["지도"] } };
+      const ownLine = stripAnsi(renderLook(look, battle, labels, 160))
+        .split("\n")
+        .find(line => line.includes("이상해씨"));
+      const ownStart = (ownLine ?? "").indexOf(look === "classic" ? "이상해씨" : "나");
+      const beforeSendOut = { ...battle, field: battle.field.filter(row => row.foe) };
+      const itemLine = stripAnsi(renderLook(look, beforeSendOut, labels, 160))
+        .split("\n")
+        .find(line => line.includes("나: 지도"));
+      expect(itemLine?.indexOf("나: 지도")).toBe(ownStart);
     });
   }
 

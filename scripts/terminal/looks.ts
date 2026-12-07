@@ -258,14 +258,19 @@ const fieldLines = (
 
 /**
  * The field as the game lays it out, each side's Pokémon (foes first) followed by that side's items that belong to no
- * one Pokémon, indented as a Pokémon's own items are, then the arena's effects; every line within `width`
+ * one Pokémon, indented as a Pokémon's own items are (where a Pokémon's line starts while none of the side's is
+ * out, so they never sit under an empty space), then the arena's effects; every line within `width`
  */
 const fieldBlock = (frame: Frame, labels: LookLabels, columns: { name: number; types: number }, width: number) => [
   ...pictureLines(frame, width - 5).map((line, i) => `${i === 0 ? dim(fitPlain(labels.foe, 4)) : "    "} ${line}`),
-  ...[true, false].flatMap(foe => [
-    ...frame.field.filter(row => row.foe === foe).flatMap(row => fieldLines(row, labels, columns, width)),
-    ...sideItemLines(frame, labels, foe, width - 5).map(line => `     ${line}`),
-  ]),
+  ...[true, false].flatMap(foe => {
+    const rows = frame.field.filter(row => row.foe === foe);
+    const indent = rows.length > 0 ? "     " : "";
+    return [
+      ...rows.flatMap(row => fieldLines(row, labels, columns, width)),
+      ...sideItemLines(frame, labels, foe, width - indent.length).map(line => `${indent}${line}`),
+    ];
+  }),
   ...effectLines(frame, width),
 ];
 
@@ -474,14 +479,22 @@ function optionsBesideDetails(
     1,
   );
   const fits = needed <= width * 0.6 && width - needed - 3 >= 40;
-  // Narrowed grids leave the details a little less room, as the other choice puts them under the grid
-  const narrowed = width - 3 - 36;
-  if (!fits && !gridsReadableAt(frame, narrowed)) {
+  // Narrowed grids leave the details less room, down to 28 columns, as the other choice puts them under the grid
+  const narrowest = width - 3 - 28;
+  let narrowed = width - 3 - 40;
+  while (!fits && narrowed <= narrowest && !gridsReadableAt(frame, narrowed)) {
+    narrowed++;
+  }
+  if (!fits && narrowed > narrowest) {
     return;
   }
   const optionsWidth = fits ? (needed <= lineUpWith && width - lineUpWith - 3 >= 40 ? lineUpWith : needed) : narrowed;
   const options = drawOptions(optionsWidth);
   const details = detailLines(frame, width - optionsWidth - 3);
+  // One line beside a taller column of options would stand alone in a mostly empty box (run info's held items key)
+  if (details.length === 1 && options.length > 2) {
+    return;
+  }
   const rows = Array.from(
     { length: Math.max(options.length, details.length) },
     (_, i) => `${fitStyled(options[i] ?? "", optionsWidth)} ${border("│")} ${details[i] ?? ""}`,
@@ -533,11 +546,10 @@ function gridLayout(
       : group.columns > 1
         ? Math.floor(gridSpread(frame, width) / group.columns)
         : Math.min(share, longest + 4);
-  // Each cell: a space or the mark, then its text
-  const readable = Math.min(longest, READABLE_CELL) + 1;
-  // A page's cells keep a space after their text too, so whole names never run into the next; a column each side
-  // for the « and » that say more columns lie there
-  const shownColumns = Math.max(1, Math.floor((width - 2) / (readable + 1)));
+  // Each cell: a space or the mark, its text, and a space, so a whole text never runs into the next cell's mark
+  const readable = Math.min(longest, READABLE_CELL) + 2;
+  // A page has a column each side for the « and » that say more columns lie there
+  const shownColumns = Math.max(1, Math.floor((width - 2) / readable));
   if (group.columns === 1 || cellWidth >= readable || shownColumns >= group.columns) {
     return { cellWidth, firstColumn: 0, shownColumns: group.columns };
   }
@@ -580,8 +592,8 @@ function gridRows(
   const { group, start } = placed;
   const { cellWidth, firstColumn, shownColumns } = gridLayout(frame, placed, width);
   const paged = shownColumns < group.columns;
-  // A page's cells keep a blank after their text, as a cut text fills its cell
-  const room = paged ? cellWidth - 2 : cellWidth - 1;
+  // Each cell keeps a blank after its text, as a cut text fills its cell
+  const room = cellWidth - 2;
   const allRows = Math.ceil(group.count / group.columns);
   const { first, count } = group.shownRows ?? { first: 0, count: allRows };
   const lines: string[] = first > 0 ? [dim("  …")] : [];
@@ -690,7 +702,7 @@ function bandWidths(frame: Frame, band: PlacedGroup[], width: number): number[] 
     });
   const widths = withHead(sideWidths(longestOf(head)));
   const { cellWidth } = gridLayout(frame, head, widths[0]);
-  return cellWidth - 1 < longestOf(head) ? withHead(sideWidths(cellWidth - 1)) : widths;
+  return cellWidth - 2 < longestOf(head) ? withHead(sideWidths(cellWidth - 2)) : widths;
 }
 
 /** A band of groups side by side, each `widths` wide */
