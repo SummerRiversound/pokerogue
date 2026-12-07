@@ -1012,7 +1012,7 @@ export class PokedexUiHandler extends MessageUiHandler {
   /**
    * Lists the screen as the game lays it out: the filter bar on top (with the open filter's options under it, each
    * with its state mark, only the ones it shows when it scrolls), then every Pokémon the filters let through (its
-   * name; `-` for one never seen, drawn as a silhouette) as the nine-column grid it scrolls through, and beside it
+   * name, or `???` as the panel says for one never seen) as the nine-column grid it scrolls through, and beside it
    * the text filter rows, row `i` level with the shown grid row its Left and Right arrows lead to. The details are
    * what the panel left of the grid shows of the highlighted Pokémon: its number and name, form, and types.
    */
@@ -1021,11 +1021,12 @@ export class PokedexUiHandler extends MessageUiHandler {
       // The form tray opens only with the form key, which the text client does not send
       return super.getScreenText();
     }
-    const pokemon = this.filteredPokemonData.map(({ species }) =>
-      settings.general.dexForDevs || this.isSeen(species, this.gameData.dexData[species.speciesId])
-        ? species.name
-        : "-",
-    );
+    // Named as the panel names the highlighted one: `???` for a species never seen itself, though the grid draws its
+    // icon greyed rather than as a silhouette when its starter is caught
+    const pokemon = this.filteredPokemonData.map(({ species }) => {
+      const dexEntry = this.gameData.dexData[species.speciesId];
+      return settings.general.dexForDevs || dexEntry?.seenAttr || dexEntry?.caughtAttr ? species.name : "???";
+    });
     // The game draws these rows left of the grid; they go on its right here, as only a narrow group can sit beside
     // a wide one. Either way one of Left and Right crosses straight over and the other wraps around the screen.
     const textRows = this.filterText.getRowTexts();

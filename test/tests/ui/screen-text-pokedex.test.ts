@@ -303,6 +303,19 @@ describe("UI - screen text of the Pokédex", () => {
     expect(game.scene.ui.getScreenText()?.details).toEqual(["No. 0002 Ivysaur", "Grass / Poison"]);
   });
 
+  it("names a species never seen ??? in the grid, as the panel does when it is highlighted", () => {
+    // Ivysaur never seen, though its starter is caught: the game greys its icon and the panel calls it ???
+    const ivysaur = game.scene.gameData.dexData[SpeciesId.IVYSAUR];
+    ivysaur.seenAttr = 0n;
+    ivysaur.caughtAttr = 0n;
+    game.scene.ui.processInput(Button.RIGHT);
+
+    const screen = game.scene.ui.getScreenText();
+    const grid = screen?.options?.slice(handler["filterBar"].numFilters) ?? [];
+    expect(grid.slice(0, 3)).toEqual(["Bulbasaur", "???", "Venusaur"]);
+    expect(screen?.details?.[0]).toBe("No. 0002 ???");
+  });
+
   it("names only the type icons shown, as a species never seen shows none", () => {
     const grass = game.scene.add.sprite(0, 0, "types").setFrame("grass");
     const poison = game.scene.add.sprite(0, 0, "types").setFrame("poison");
