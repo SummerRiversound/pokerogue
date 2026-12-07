@@ -316,6 +316,21 @@ describe("UI - screen text of the Pokédex", () => {
     expect(screen?.details?.[0]).toBe("No. 0002 ???");
   });
 
+  it("shows a species never seen with its types while its starter is caught, and with none once that is not", () => {
+    // The game hides the type icons of a species never seen, then shows them again when its starter is caught (the
+    // panel counts the form as seen), so the panel reads `???` over its types
+    const ivysaur = game.scene.gameData.dexData[SpeciesId.IVYSAUR];
+    ivysaur.seenAttr = 0n;
+    ivysaur.caughtAttr = 0n;
+    game.scene.ui.processInput(Button.RIGHT);
+    expect(game.scene.ui.getScreenText()?.details).toEqual(["No. 0002 ???", "Grass / Poison"]);
+
+    game.scene.gameData.dexData[SpeciesId.BULBASAUR].caughtAttr = 0n;
+    game.scene.ui.processInput(Button.LEFT);
+    game.scene.ui.processInput(Button.RIGHT);
+    expect(game.scene.ui.getScreenText()?.details).toEqual(["No. 0002 ???"]);
+  });
+
   it("names only the type icons shown, as a species never seen shows none", () => {
     const grass = game.scene.add.sprite(0, 0, "types").setFrame("grass");
     const poison = game.scene.add.sprite(0, 0, "types").setFrame("poison");
