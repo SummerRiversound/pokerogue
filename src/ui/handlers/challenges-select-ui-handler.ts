@@ -708,10 +708,11 @@ export class GameChallengesUiHandler extends UiHandler {
    */
   public override getScreenText(): ScreenText {
     const rows = this.getFilteredChallenges().map(challenge => {
-      const value =
-        challenge.id === Challenges.SINGLE_TYPE
-          ? i18next.t(getPokemonTypeLocaleKey(challenge.value - 1))
-          : challenge.getValue();
+      // The game draws the single type as its type icon; while off, that is the unknown type's, which the game's
+      // other challenges word as off (its locales leave the unknown type's name untranslated)
+      const singleTypeValue =
+        challenge.value === 0 ? i18next.t("settings:off") : i18next.t(getPokemonTypeLocaleKey(challenge.value - 1));
+      const value = challenge.id === Challenges.SINGLE_TYPE ? singleTypeValue : challenge.getValue();
       const left = challenge.value === 0 ? "" : "‹ ";
       const right = challenge.value === challenge.maxValue ? "" : " ›";
       return stripScreenTextFormatting(`${challenge.name}: ${left}${value}${right}`);

@@ -416,7 +416,12 @@ class RunEntryContainer extends Phaser.GameObjects.Container {
         : gameModeLabel.text,
     );
 
-    const timestampLabel = addTextObject(8, 33, new Date(data.timestamp).toLocaleString(), TextStyle.WINDOW);
+    const timestampLabel = addTextObject(
+      8,
+      33,
+      new Date(data.timestamp).toLocaleString(i18next.resolvedLanguage),
+      TextStyle.WINDOW,
+    );
     this.add(timestampLabel);
     summary.push(timestampLabel.text);
 

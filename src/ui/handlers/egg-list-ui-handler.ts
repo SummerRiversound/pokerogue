@@ -155,7 +155,7 @@ export class EggListUiHandler extends MessageUiHandler {
     this.eggSprite.setFrame(`egg_${egg.getKey()}`);
     this.eggNameText.setText(`${i18next.t("egg:egg")} (${egg.getEggDescriptor()})`);
     this.eggDateText.setText(
-      new Date(egg.timestamp).toLocaleString(undefined, {
+      new Date(egg.timestamp).toLocaleString(i18next.resolvedLanguage, {
         weekday: "short",
         year: "numeric",
         month: "2-digit",

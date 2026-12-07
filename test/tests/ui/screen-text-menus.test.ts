@@ -3,6 +3,7 @@ import { bypassLogin } from "#constants/app-constants";
 import { AbilityId } from "#enums/ability-id";
 import { BiomeId } from "#enums/biome-id";
 import { Button } from "#enums/buttons";
+import { Challenges } from "#enums/challenges";
 import { GameModes } from "#enums/game-modes";
 import { MoveId } from "#enums/move-id";
 import { SpeciesId } from "#enums/species-id";
@@ -17,6 +18,7 @@ import { type SaveSlotSelectUiHandler, SaveSlotUiMode } from "#ui/save-slot-sele
 import { getTextColor } from "#ui/text";
 import type { ScreenText } from "#ui/ui-handler";
 import { encrypt } from "#utils/data";
+import i18next from "i18next";
 import Phaser from "phaser";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOOKS, renderLook, stripAnsi } from "../../../scripts/terminal/looks";
@@ -195,6 +197,22 @@ describe("UI - menu screen text", () => {
     const seen = pressAndCheck(presses, check);
     expect(seen).toContain(handler["startText"].text);
     expect(seen.some(text => /‹/.test(text))).toBe(true);
+
+    // The single type, on its own tab: unset, the game shows the unknown type's icon, worded as other challenges
+    // word off rather than by the unknown type's untranslated name
+    for (
+      let tab = 0;
+      !handler["getFilteredChallenges"]().some(c => c.id === Challenges.SINGLE_TYPE) && tab < 4;
+      tab++
+    ) {
+      game.scene.ui.processInput(Button.CYCLE_SHINY);
+    }
+    const tabChallenges = handler["getFilteredChallenges"]();
+    const singleType = tabChallenges.findIndex(c => c.id === Challenges.SINGLE_TYPE);
+    expect(tabChallenges[singleType].value).toBe(0);
+    expect(game.scene.ui.getScreenText()?.options?.[singleType]).toBe(
+      `${tabChallenges[singleType].name}: ${i18next.t("settings:off")} ›`,
+    );
   });
 
   it("draws the save slots as a list showing two slots at a time", async () => {
