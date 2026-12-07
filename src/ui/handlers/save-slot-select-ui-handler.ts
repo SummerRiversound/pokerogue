@@ -462,7 +462,8 @@ export class SaveSlotSelectUiHandler extends MessageUiHandler {
    */
   public override getScreenText(): ScreenText {
     if (!this.saveSlotSelectCallback) {
-      return { ...super.getScreenText(), options: [] };
+      // Nothing is left to go back to
+      return { ...super.getScreenText(), options: [], blocksCancel: true };
     }
     const cursor = this.cursor + this.scrollCursor;
     const lines = this.sessionSlots.map(slot => slot.getScreenText());
