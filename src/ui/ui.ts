@@ -215,6 +215,14 @@ export class UI extends Phaser.GameObjects.Container {
     return this._mode;
   }
 
+  /**
+   * Whether a page covering the whole screen is shown (the party, a summary, the hatch summary), or a menu opened over
+   * one: the field, the battle message box and the wave and money under it are out of view
+   */
+  public get fullScreen(): boolean {
+    return [this._mode, this.shownUnder].some(mode => mode !== undefined && fullScreenModes.includes(mode));
+  }
+
   public get modeChain(): UiMode[] {
     return this._modeChain;
   }
@@ -302,9 +310,8 @@ export class UI extends Phaser.GameObjects.Container {
     const messageHandler = this.getCurrentMessageHandler();
     // A full-screen page (the summary), or a menu opened over one, hides the battle message box and whatever question
     // it was left showing
-    const covered = [this._mode, this.shownUnder].some(mode => mode !== undefined && fullScreenModes.includes(mode));
     const described =
-      messageHandler === handler || (covered && messageHandler === this.getMessageHandler())
+      messageHandler === handler || (this.fullScreen && messageHandler === this.getMessageHandler())
         ? screenText
         : { ...messageHandler.getScreenText(), ...screenText };
     return { ...described, ...this.getShownUnder(described) };

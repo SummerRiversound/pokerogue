@@ -276,7 +276,8 @@ describe("UI - egg screens' text", () => {
 
     const screen = game.scene.ui.getScreenText();
     expect(screen?.groups).toEqual([{ count: 100, columns: 11, shownRows: { first: 0, count: 9 } }]);
-    // The page covers the battle message box, and the question it was left asking
+    // The page covers the whole screen: the field, the battle message box and the question it was left asking
+    expect(game.scene.ui.fullScreen).toBe(true);
     game.scene.ui.getMessageHandler().showText("Go to the hatch summary?", { delay: 0 });
     expect(game.scene.ui.getScreenText()?.message).toBeUndefined();
 
