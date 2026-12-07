@@ -548,7 +548,7 @@ class SessionSlot extends Phaser.GameObjects.Container {
         fallbackName += ` (${globalScene.gameData.gameStats.endlessSessionsPlayed + 1})`;
         break;
       case GameModes.DAILY: {
-        const runDay = new Date(data.timestamp).toLocaleDateString();
+        const runDay = new Date(data.timestamp).toLocaleDateString(i18next.resolvedLanguage);
         fallbackName += ` (${runDay})`;
         break;
       }
@@ -602,7 +602,12 @@ class SessionSlot extends Phaser.GameObjects.Container {
     );
     this.add(gameModeLabel);
 
-    const timestampLabel = addTextObject(8, 33, new Date(data.timestamp).toLocaleString(), TextStyle.WINDOW);
+    const timestampLabel = addTextObject(
+      8,
+      33,
+      new Date(data.timestamp).toLocaleString(i18next.resolvedLanguage),
+      TextStyle.WINDOW,
+    );
     this.add(timestampLabel);
 
     const playTimeLabel = addTextObject(8, 47, getPlayTimeString(data.playTime), TextStyle.WINDOW);

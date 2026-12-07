@@ -200,7 +200,9 @@ export class AchvsUiHandler extends MessageUiHandler {
     this.showText(hidden ? "" : achv.description);
     this.scoreText.setText(`${achv.score}pt`);
     this.unlockText.setText(
-      unlocked ? new Date(achvUnlocks[achv.id]).toLocaleDateString() : i18next.t("achv:locked.name"),
+      unlocked
+        ? new Date(achvUnlocks[achv.id]).toLocaleDateString(i18next.resolvedLanguage)
+        : i18next.t("achv:locked.name"),
     );
   }
 
@@ -211,7 +213,9 @@ export class AchvsUiHandler extends MessageUiHandler {
     this.titleText.setText(getVoucherTypeName(voucher.voucherType));
     this.showText(voucher.description);
     this.unlockText.setText(
-      unlocked ? new Date(voucherUnlocks[voucher.id]).toLocaleDateString() : i18next.t("voucher:locked"),
+      unlocked
+        ? new Date(voucherUnlocks[voucher.id]).toLocaleDateString(i18next.resolvedLanguage)
+        : i18next.t("voucher:locked"),
     );
   }
 
