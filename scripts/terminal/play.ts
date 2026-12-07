@@ -242,7 +242,7 @@ const restoreTerminal = () => {
     process.stdin.setRawMode(false);
   }
 };
-// 160 columns fit the starter grid's nine cells and the party column beside it with the longest names (12 columns) uncut.
+// 160 columns fit the starter grid's nine cells with the longest names (12 columns) uncut, a blank after each.
 // POKEROGUE_TERM_COLUMNS sets the width where the terminal gives none (output written to a file)
 const screenWidth = () => Math.min(process.stdout.columns || Number(process.env.POKEROGUE_TERM_COLUMNS) || 80, 160);
 /** Whether output written to a file keeps its colours (POKEROGUE_TERM_ANSI=1), to see a run's frames as drawn */
