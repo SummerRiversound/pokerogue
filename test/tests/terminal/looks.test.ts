@@ -804,4 +804,37 @@ describe("Terminal client - screen looks", () => {
     expect(starts).toHaveLength(2);
     expect(starts[0]).toBe(starts[1]);
   });
+
+  it("panels fills the log beside the battle with whole messages, never the tail of a cut one", () => {
+    const long = "야생 콘팡은 이상해씨의 정체를 꿰뚫어 보았다! ".repeat(3).trim();
+    const log = [long, "이상해씨의 몸통박치기!", "효과는 굉장했다!", "야생 콘팡은 쓰러졌다!"];
+    const lines = stripAnsi(renderLook("panels", { ...frame, log }, labels, 120)).split("\n");
+    // The battle section's rows read "│ field │ log │"
+    const end = lines.findIndex(line => line.startsWith("├"));
+    const shown = lines
+      .slice(1, end)
+      .map(line => line.split("│")[2]?.trim())
+      .filter(Boolean);
+    // The newest message is shown, and the first line shown starts a message rather than ending a cut one
+    expect(shown.at(-1)).toContain("쓰러졌다!");
+    expect(log.some(message => message.startsWith(shown[0]))).toBe(true);
+  });
+
+  it("panels marks the highlighted list row right before its text, as a grid marks its cell", () => {
+    const list = { ...frame, options: ["몸통박치기", "울음소리"], cursor: 0 };
+    const text = stripAnsi(renderLook("panels", list, labels, 80));
+    expect(text).toMatch(/▶몸통박치기/);
+    // The text stays where it sits when not highlighted
+    expect(
+      text
+        .split("\n")
+        .find(line => line.includes("▶몸통박치기"))
+        ?.indexOf("몸통박치기"),
+    ).toBe(
+      text
+        .split("\n")
+        .find(line => line.includes("울음소리"))
+        ?.indexOf("울음소리"),
+    );
+  });
 });
