@@ -96,7 +96,7 @@ describe("Terminal client - screen looks", () => {
   }
 
   for (const look of LOOKS) {
-    it(`${look} draws a nine-column group as nine cells a row in 80 columns, keeping each cost`, () => {
+    it(`${look} draws a nine-column grid too wide for 80 columns a page of whole cells at a time, the cursor's`, () => {
       const names = [
         "이상해씨 1",
         "파이리 1",
@@ -110,7 +110,7 @@ describe("Terminal client - screen looks", () => {
       ];
       const starters = [...names, ...names.map(name => name.replace(" 1", " 2"))];
       const { prompt: _, ...noPrompt } = frame;
-      const grid: Frame = {
+      const grid = (cursor: number): Frame => ({
         ...noPrompt,
         field: [],
         log: [],
@@ -119,21 +119,24 @@ describe("Terminal client - screen looks", () => {
           { count: starters.length, columns: 9 },
           { count: 2, columns: 1 },
         ],
-        cursor: 10,
-      };
-      const lines = stripAnsi(renderLook(look, grid, labels, 80)).split("\n");
-      for (const line of lines) {
+        cursor,
+      });
+      // The second cell of the second row: the first page, each name whole with its cost, » where the rows go on
+      const first = stripAnsi(renderLook(look, grid(10), labels, 80)).split("\n");
+      for (const line of first) {
         expect(displayWidth(line)).toBeLessThanOrEqual(80);
       }
-      const firstRow = lines.find(line => line.includes("이상"));
-      expect(firstRow?.match(/ 1\b/g)).toHaveLength(9);
-      // The highlighted cell is the second one of the second row, and its full text is shown too
-      const secondRow = lines.find(line => /[▶❯]/.test(line));
-      expect(secondRow?.match(/ 2\b/g)).toHaveLength(9);
-      expect(secondRow?.split(/ 2\b/)[1]).toMatch(/^\s*[▶❯]/);
-      expect(lines.some(line => line.includes("파이리 2") && !line.includes("이상"))).toBe(true);
-      // Only the cursor is marked ▶: the full name under the grid is not a second cursor
-      expect(lines.join("\n").match(/[▶❯]/g)).toHaveLength(1);
+      const firstRow = first.find(line => line.includes("이상해씨 1")) ?? "";
+      expect(firstRow).toMatch(/이상해씨 1\s+파이리 1\s+꼬부기 1\s+캐터피 1.*»/);
+      expect(firstRow).not.toContain("아보");
+      expect(first.find(line => /[▶❯]/.test(line))).toMatch(/이상해씨 2\s*[▶❯]파이리 2/);
+      // Right along the row to its last cell turns the page: the last columns, « where the rows go back
+      const last = stripAnsi(renderLook(look, grid(17), labels, 80)).split("\n");
+      expect(last.find(line => line.includes("아보 1"))).toMatch(/«.*깨비참 1\s+아보 1/);
+      expect(last.join("\n")).not.toContain("이상해씨");
+      expect(last.find(line => /[▶❯]/.test(line))).toMatch(/깨비참 2\s*[▶❯]아보 2/);
+      // Only the cursor is marked ▶
+      expect(last.join("\n").match(/[▶❯]/g)).toHaveLength(1);
     });
 
     it(`${look} keeps every key in the help at 80 columns, dropping words before keys`, () => {
@@ -483,7 +486,7 @@ describe("Terminal client - screen looks", () => {
       }
     });
 
-    it(`${look} keeps two letters of each name in a nine-column grid at 80 columns, and the grid in place as the party fills`, () => {
+    it(`${look} keeps each name whole in a page of a nine-column grid at 80 columns, the grid in place as the party fills`, () => {
       const names = [
         "이상해씨 3",
         "파이리 3",
@@ -511,11 +514,71 @@ describe("Terminal client - screen looks", () => {
       const empty = stripAnsi(renderLook(look, starters([]), labels, 80)).split("\n");
       const full = stripAnsi(renderLook(look, starters(["✓ 이상해씨 3", "✓ 나무지기 3"]), labels, 80)).split("\n");
       const row = (lines: string[]) => lines.find(line => line.includes("랜덤")) ?? "";
-      for (const start of ["이상", "파이", "꼬부", "치코", "나무"]) {
-        expect(row(empty)).toContain(start);
+      for (const name of ["이상해씨 3", "파이리 3", "꼬부기 3", "치코리타 3"]) {
+        expect(row(empty)).toContain(name);
       }
       expect(full.join("\n")).toContain("✓ 이상해씨 3");
       expect(row(full).slice(0, row(full).indexOf("랜덤"))).toBe(row(empty).slice(0, row(empty).indexOf("랜덤")));
+    });
+
+    it(`${look} keeps the details beside a nine-column grid at 160 columns, its names whole`, () => {
+      const names = [
+        "이상해씨 3",
+        "파이리 3",
+        "꼬부기 3",
+        "치코리타 3",
+        "브케인 3",
+        "리아코 3",
+        "나무지기 3",
+        "아차모 4",
+      ];
+      const options = [...names, "개구마르 4", ...names.map(name => name.replace(/ \d/, " 5")), "불꽃숭이 3"];
+      const { prompt: _, ...noPrompt } = frame;
+      const starters: Frame = {
+        ...noPrompt,
+        field: [],
+        log: [],
+        options: [...options, "랜덤", "", "시작"],
+        groups: [
+          { count: options.length, columns: 9 },
+          { count: 3, columns: 1, beside: true },
+        ],
+        cursor: 0,
+        details: ["0001 이상해씨 ♂", "풀 / 독", "사탕 수 ×0 · 잡은 포켓몬 0 · 부화시킨 알 0", "특성: 심록"],
+      };
+      const lines = stripAnsi(renderLook(look, starters, labels, 160)).split("\n");
+      expect(lines.find(line => line.includes("이상해씨 3"))).toMatch(/개구마르 4\s+랜덤.*0001 이상해씨 ♂/);
+      expect(lines.some(line => line.includes("불꽃숭이 3") && line.includes("풀 / 독"))).toBe(true);
+      expect(lines.join("\n")).not.toMatch(/[«»]/);
+    });
+
+    it(`${look} draws a list beside a list when both fit whole, and the second under the first when not`, () => {
+      const { cursor: _, ...noCursor } = frame;
+      const run: Frame = {
+        ...noCursor,
+        options: [
+          "승리! - 웨이브 50",
+          "모드: 데일리 런",
+          "다투곰 · Lv100 - 명랑 · 특성: 방탄",
+          "HP: 382 · 공격: 301 · 방어: 225 · 특공: 109↓ · 특방: 192 · 스피드: 138↑",
+          "",
+          "폭슬라이 · Lv100 - 온순 · 특성: 곡예",
+        ],
+        groups: [
+          { count: 2, columns: 1 },
+          { count: 4, columns: 1, beside: true },
+        ],
+        details: [],
+      };
+      const wide = stripAnsi(renderLook(look, run, labels, 120)).split("\n");
+      expect(wide.find(line => line.includes("승리!"))).toContain("다투곰 · Lv100");
+      expect(wide.some(line => line.includes("스피드: 138↑"))).toBe(true);
+      const narrow = stripAnsi(renderLook(look, run, labels, 80)).split("\n");
+      expect(narrow.find(line => line.includes("승리!"))).not.toContain("다투곰");
+      expect(narrow.findIndex(line => line.includes("다투곰"))).toBeGreaterThan(
+        narrow.findIndex(line => line.includes("모드: 데일리 런")),
+      );
+      expect(narrow.some(line => line.includes("스피드: 138↑"))).toBe(true);
     });
   }
 

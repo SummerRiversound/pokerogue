@@ -44,9 +44,10 @@ enum RunInfoUiMode {
 /**
  * @param obj - A game object, typed loosely so it also reads the lighter stand-ins used in tests
  * @param labels - Words for objects drawn as pictures (an icon, a sprite), read before their own text
+ * @param byLine - Whether each line of a text reads on its own (a column of stats), rather than run together
  * @returns Every shown text under `obj`, top to bottom then left to right
  */
-function readTexts(obj: any, labels: WeakMap<object, string>): string[] {
+function readTexts(obj: any, labels: WeakMap<object, string>, byLine = false): string[] {
   const found: { text: string; x: number; y: number }[] = [];
   // A container's scale shrinks its children's offsets too (the item icons sit in scaled containers)
   const visit = (o: any, parentX: number, parentY: number, parentScale: number): void => {
@@ -60,6 +61,15 @@ function readTexts(obj: any, labels: WeakMap<object, string>): string[] {
       const scale = parentScale * (o.scaleY ?? o.scale ?? 1);
       for (const child of o.list ?? []) {
         visit(child, x, y, scale);
+      }
+      return;
+    }
+    if (byLine && label === undefined) {
+      for (const line of o.text.split("\n")) {
+        const text = stripScreenTextFormatting(line);
+        if (text) {
+          found.push({ text, x, y });
+        }
       }
       return;
     }
@@ -815,8 +825,9 @@ export class RunInfoUiHandler extends UiHandler {
       //With the exception of Korean/Traditional Chinese/Simplified Chinese, the code shortens the terms for ability and passive to their first letter.
       //These languages are exempted because they are already short enough.
       const exemptedLanguages = ["ko", "zh_CN", "zh_TW"];
-      let passiveLabel = i18next.t("starterSelectUiHandler:passive") ?? "-";
-      let abilityLabel = i18next.t("starterSelectUiHandler:ability") ?? "-";
+      // The labels end in a colon of their own ("Ability:"), which ": " below would double
+      let passiveLabel = i18next.t("starterSelectUiHandler:passive").replace(/\s*:$/, "") || "-";
+      let abilityLabel = i18next.t("starterSelectUiHandler:ability").replace(/\s*:$/, "") || "-";
       if (!exemptedLanguages.includes(currentLanguage)) {
         passiveLabel = passiveLabel.charAt(0);
         abilityLabel = abilityLabel.charAt(0);
@@ -1117,8 +1128,9 @@ export class RunInfoUiHandler extends UiHandler {
 
   /**
    * The page as text, with no cursor: the arrows move through nothing here (Left goes back).
-   * The main page's left column (result, then mode, length, money and luck) is drawn above the party, one band per
-   * member's box, not beside it: a side column is cut to a third of the width, too narrow for a member's lines.
+   * The main page's left column (result, then mode, length, money and luck), and the party beside it as the game
+   * draws it, one member's box under another with a gap between; a front end too narrow for both puts the party
+   * under the column.
    */
   override getScreenText(): ScreenText {
     // The header, which also covers any message box under this page
@@ -1134,19 +1146,25 @@ export class RunInfoUiHandler extends UiHandler {
       return { message };
     }
     const left = [this.runResultContainer, this.runInfoContainer].flatMap(box => readTexts(box, this.pictureLabels));
-    // Each box's columns, left to right (name and ability, stats, moves; or its held items), as a row each
+    // Each box's columns, left to right (name and ability, stats, moves; or its held items), as a row each, every
+    // line of a column (a stat, the level) set apart the same way
     const members = this.partyContainer.list.map((member, i) => {
       const rows = (member as Phaser.GameObjects.Container).list
         .toSorted((a, b) => (a as Phaser.GameObjects.Container).x - (b as Phaser.GameObjects.Container).x)
-        .map(part => readTexts(part, this.pictureLabels).join(" · "))
+        .map(part => readTexts(part, this.pictureLabels, true).join(" · "))
         .filter(row => row);
       // The held-items view hides the name with the rest of the member's details; the icon alone says whose they are
       return this.partyVisibility ? rows : [this.memberNames[i] ?? "", ...rows].filter(row => row);
     });
+    // An empty row between boxes, as the game spaces them
+    const party = members.flatMap((rows, i) => (i > 0 ? ["", ...rows] : rows));
     return {
       message,
-      options: [...left, ...members.flat()],
-      groups: [left, ...members].map(rows => ({ count: rows.length, columns: 1 })),
+      options: [...left, ...party],
+      groups: [
+        { count: left.length, columns: 1 },
+        { count: party.length, columns: 1, beside: true },
+      ],
       // The header's key for switching to the held items, as the game shows it
       ...(this.runInfo.modifiers.length > 0 ? { details: [`E ${i18next.t("runHistory:viewHeldItems")}`] } : {}),
     };
