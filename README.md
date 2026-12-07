@@ -15,6 +15,39 @@ SPDX-License-Identifier: CC-BY-NC-SA-4.0
 
 PokéRogue is a browser based Pokémon fangame heavily inspired by the roguelite genre. Battle endlessly while gathering stacking items, exploring many different biomes, fighting trainers, bosses, and more!
 
+# PokéRogue in the terminal / 포켓로그 터미널판
+
+This fork adds an unofficial client that plays PokéRogue as text in a terminal, with no images.
+이 fork에는 PokéRogue를 그림 없이 터미널 글자로 플레이하는 비공식 클라이언트가 들어 있습니다.
+
+## Play from a release / 릴리즈로 바로 실행
+
+1. Install [Node.js](https://nodejs.org) 24.15 or newer (LTS).
+   [Node.js](https://nodejs.org) 24.15 이상(LTS)을 설치합니다.
+2. Download the latest `pokerogue-term-<version>.zip` from [Releases](https://github.com/SummerRiversound/pokerogue/releases) and unzip it.
+   [릴리즈](https://github.com/SummerRiversound/pokerogue/releases)에서 최신 `pokerogue-term-<버전>.zip`을 받아 압축을 풉니다.
+3. In a terminal, go to the unzipped folder and run:
+   터미널에서 압축을 푼 폴더로 이동한 뒤 실행합니다.
+
+   ```bash
+   sh start.sh
+   ```
+
+The game follows the terminal's language; `POKEROGUE_TERM_LANG=ko sh start.sh` or `POKEROGUE_TERM_LANG=en sh start.sh` chooses it. The keys are listed in `README.txt` inside the zip.
+터미널 언어를 따라 한국어나 영어로 나옵니다. `POKEROGUE_TERM_LANG=ko sh start.sh`처럼 직접 정할 수도 있습니다. 키 설명은 압축 안의 `README.txt`에 있습니다.
+
+## Run from source / 소스에서 실행
+
+On the `feat/screen-text-prototype` branch, after the setup in [scripts/terminal/README.md](./scripts/terminal/README.md):
+`feat/screen-text-prototype` 브랜치에서 [scripts/terminal/README.md](./scripts/terminal/README.md)의 준비를 마친 뒤 실행합니다.
+
+```bash
+npm run term
+```
+
+That README also covers the keys, the three looks, settings and how a release is made.
+그 README에 키, 화면 모양 세 가지, 설정, 릴리즈 만드는 법이 있습니다.
+
 # Contributing
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md), this includes instructions on how to set up the game locally.
