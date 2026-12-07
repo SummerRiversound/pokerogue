@@ -443,8 +443,16 @@ function gridSpread(frame: Frame, width: number): number {
 }
 
 /**
+ * The narrowest a grid cell's text is drawn (five Korean letters) before the grid shows only some of its columns,
+ * unless its longest option is shorter
+ */
+const READABLE_CELL = 10;
+
+/**
  * From about 120 columns, the options with the details to their right, as the game puts its info panels beside
- * its menus; `undefined` when there is too little room, or the options (groups side by side included) are too wide
+ * its menus; `undefined` when there is too little room, or the options (groups side by side included) are too wide.
+ * Grids too wide for that give up their padding and the ends of long names, down to readable cells, to keep the
+ * details beside them (the starter screen's panel at 160 columns).
  * @param drawOptions - Draws the options in the given width
  * @param lineUpWith - A divider above to put this one under, when the options fit left of it
  * @returns The rows, and how wide the options are drawn
@@ -465,10 +473,13 @@ function optionsBesideDetails(
       .map(displayWidth),
     1,
   );
-  if (needed > width * 0.6 || width - needed - 3 < 40) {
+  const fits = needed <= width * 0.6 && width - needed - 3 >= 40;
+  // Narrowed grids leave the details a little less room, as the other choice puts them under the grid
+  const narrowed = width - 3 - 36;
+  if (!fits && !gridsReadableAt(frame, narrowed)) {
     return;
   }
-  const optionsWidth = needed <= lineUpWith && width - lineUpWith - 3 >= 40 ? lineUpWith : needed;
+  const optionsWidth = fits ? (needed <= lineUpWith && width - lineUpWith - 3 >= 40 ? lineUpWith : needed) : narrowed;
   const options = drawOptions(optionsWidth);
   const details = detailLines(frame, width - optionsWidth - 3);
   const rows = Array.from(
@@ -478,20 +489,39 @@ function optionsBesideDetails(
   return { rows, optionsWidth };
 }
 
+/** A group with where its options start among the frame's */
+interface PlacedGroup {
+  group: OptionGroup;
+  start: number;
+}
+
+/** The frame's groups as bands: each a group and the groups drawn beside it */
+function bandsOf(frame: Frame): PlacedGroup[][] {
+  const bands: PlacedGroup[][] = [];
+  let start = 0;
+  for (const group of frame.groups ?? []) {
+    const band = bands.at(-1);
+    if (group.beside && band) {
+      band.push({ group, start });
+    } else {
+      bands.push([{ group, start }]);
+    }
+    start += group.count;
+  }
+  return bands;
+}
+
 /**
- * A group of two or more columns as rows of equal cells, the highlighted cell marked as the look marks it; when
- * that cell's text had to be cut, it follows in full on a line of its own.
+ * How a grid is drawn in `width` columns: each cell's width, and which of its columns are shown. A grid whose cells
+ * would be too narrow to read ({@linkcode READABLE_CELL}) shows only the columns that fit at a readable width, a
+ * page of them at a time: the page holding the highlighted cell (the last page ends at the last column), so each
+ * shown cell sits where the arrows lead from its neighbours, and moving off the page turns it.
  */
-function gridRows(
+function gridLayout(
   frame: Frame,
-  group: OptionGroup,
-  start: number,
+  { group, start }: PlacedGroup,
   width: number,
-  /** Draws the highlighted cell, one column wider than its text, the mark first */
-  cursorCell: (text: string) => string,
-  /** Where to put the cut cell's full text instead of under the grid (a band beside others puts it under them all) */
-  fullTexts?: string[],
-): string[] {
+): { cellWidth: number; firstColumn: number; shownColumns: number } {
   // The screen's only grid (the command menu, the moves) takes only the room its longest option needs, so short
   // options stay close together on a wide screen; grids among other groups spread over one width, as the game
   // spreads its rows (the shop over the rewards), so each keeps its place relative to the others
@@ -503,16 +533,66 @@ function gridRows(
       : group.columns > 1
         ? Math.floor(gridSpread(frame, width) / group.columns)
         : Math.min(share, longest + 4);
+  // Each cell: a space or the mark, then its text
+  const readable = Math.min(longest, READABLE_CELL) + 1;
+  // A page's cells keep a space after their text too, so whole names never run into the next; a column each side
+  // for the « and » that say more columns lie there
+  const shownColumns = Math.max(1, Math.floor((width - 2) / (readable + 1)));
+  if (group.columns === 1 || cellWidth >= readable || shownColumns >= group.columns) {
+    return { cellWidth, firstColumn: 0, shownColumns: group.columns };
+  }
+  const cursor = frame.cursor ?? -1;
+  const column = cursor >= start && cursor < start + group.count ? (cursor - start) % group.columns : 0;
+  const firstColumn = Math.min(Math.floor(column / shownColumns) * shownColumns, group.columns - shownColumns);
+  return { cellWidth: Math.min(Math.floor((width - 2) / shownColumns), longest + 4), firstColumn, shownColumns };
+}
+
+/** Whether every grid among the options keeps all its columns, each readable, when the options are `width` wide */
+function gridsReadableAt(frame: Frame, width: number): boolean {
+  let grids = 0;
+  for (const band of bandsOf(frame)) {
+    const widths = band.length > 1 ? bandWidths(frame, band, width) : undefined;
+    for (const [i, placed] of band.entries()) {
+      if (placed.group.columns > 1) {
+        grids++;
+        if (gridLayout(frame, placed, widths?.[i] ?? width).shownColumns < placed.group.columns) {
+          return false;
+        }
+      }
+    }
+  }
+  return grids > 0;
+}
+
+/**
+ * A group of two or more columns as rows of equal cells, the highlighted cell marked as the look marks it; when
+ * that cell's text had to be cut, it follows in full on a line of its own.
+ */
+function gridRows(
+  frame: Frame,
+  placed: PlacedGroup,
+  width: number,
+  /** Draws the highlighted cell, one column wider than its text, the mark first */
+  cursorCell: (text: string) => string,
+  /** Where to put the cut cell's full text instead of under the grid (a band beside others puts it under them all) */
+  fullTexts?: string[],
+): string[] {
+  const { group, start } = placed;
+  const { cellWidth, firstColumn, shownColumns } = gridLayout(frame, placed, width);
+  const paged = shownColumns < group.columns;
+  // A page's cells keep a blank after their text, as a cut text fills its cell
+  const room = paged ? cellWidth - 2 : cellWidth - 1;
   const allRows = Math.ceil(group.count / group.columns);
   const { first, count } = group.shownRows ?? { first: 0, count: allRows };
   const lines: string[] = first > 0 ? [dim("  …")] : [];
   let cutText: string | undefined;
   for (let row = first; row < Math.min(first + count, allRows); row++) {
     const cells: string[] = [];
-    for (let col = 0; col < group.columns && row * group.columns + col < group.count; col++) {
-      const index = start + row * group.columns + col;
+    const rowStart = row * group.columns;
+    for (let col = firstColumn; col < firstColumn + shownColumns && rowStart + col < group.count; col++) {
+      const index = start + rowStart + col;
       const text = frame.options[index];
-      const shown = fitPlain(cutCell(text, cellWidth - 1), cellWidth - 1);
+      const shown = fitPlain(cutCell(text, room), cellWidth - 1);
       if (!text) {
         // A gap: blank, and nothing to click
         cells.push(` ${shown}`);
@@ -520,12 +600,15 @@ function gridRows(
         cells.push(hit(index, dim(` ${shown}`)));
       } else if (index === frame.cursor) {
         cells.push(hit(index, cursorCell(shown)));
-        cutText = cutCell(text, cellWidth - 1) === text ? undefined : text;
+        cutText = cutCell(text, room) === text ? undefined : text;
       } else {
         cells.push(hit(index, ` ${shown}`));
       }
     }
-    lines.push(cells.join(""));
+    // A page of the columns says on each side whether this row goes on past it
+    const before = paged ? (firstColumn > 0 && cells.length > 0 ? dim("«") : " ") : "";
+    const after = paged && rowStart + firstColumn + shownColumns < Math.min(rowStart + group.columns, group.count);
+    lines.push(`${before}${cells.join("")}${after ? dim("»") : ""}`);
   }
   // Marked apart from the cursor, so it never reads as a second one
   const full = cutText ? [accent(` › ${cutText}`)] : [];
@@ -556,66 +639,75 @@ function optionRows(
   if (!frame.groups) {
     return visibleOptions(frame).map(listRow);
   }
-  // Each band is a group and the groups drawn beside it, with where each one's options start
-  const bands: { group: OptionGroup; start: number }[][] = [];
-  let start = 0;
-  for (const group of frame.groups) {
-    const band = bands.at(-1);
-    if (group.beside && band) {
-      band.push({ group, start });
-    } else {
-      bands.push([{ group, start }]);
+  const groupRows = (placed: PlacedGroup): string[] => {
+    const { group, start: first } = placed;
+    if (group.columns > 1) {
+      return gridRows(frame, placed, width, cursorCell);
     }
-    start += group.count;
-  }
-  return bands.flatMap((band, i) => {
-    const [{ group, start: first }] = band;
-    let rows: string[];
-    if (band.length > 1) {
-      rows = sideBySide(frame, band, width, cursorCell);
-    } else if (group.columns > 1) {
-      rows = gridRows(frame, group, first, width, cursorCell);
-    } else {
-      const { first: top, count } = group.shownRows ?? { first: 0, count: group.count };
-      const shown = Math.max(0, Math.min(count, group.count - top));
-      rows = [
-        ...(top > 0 ? [listRow("gap")] : []),
-        ...Array.from({ length: shown }, (_, row) => listRow(first + top + row)),
-        ...(top + shown < group.count ? [listRow("gap")] : []),
-      ];
-    }
-    return i > 0 ? ["", ...rows] : rows;
+    const { first: top, count } = group.shownRows ?? { first: 0, count: group.count };
+    const shown = Math.max(0, Math.min(count, group.count - top));
+    return [
+      ...(top > 0 ? [listRow("gap")] : []),
+      ...Array.from({ length: shown }, (_, row) => listRow(first + top + row)),
+      ...(top + shown < group.count ? [listRow("gap")] : []),
+    ];
+  };
+  // A band whose groups do not fit side by side is drawn one group under another
+  const blocks = bandsOf(frame).flatMap(band => {
+    const widths = band.length > 1 ? bandWidths(frame, band, width) : undefined;
+    return widths ? [sideBySide(frame, band, widths, cursorCell)] : band.map(groupRows);
   });
+  return blocks.flatMap((rows, i) => (i > 0 ? ["", ...rows] : rows));
 }
 
 /**
- * A band of groups side by side: each group after the first as wide as its longest option, the first the rest. A
- * list beside a grid is at least as wide as a grid cell's text and a mark (the starter screen's party column takes
- * the grid's names), so the grid stays in place as the list fills.
+ * How wide each group of a band is drawn side by side, or `undefined` when they do not fit.
+ * Beside a grid, each group after it is as wide as its longest option, and a list at least as wide as a grid
+ * cell's text and a mark (the starter screen's party column takes the grid's names), so the grid stays in place as
+ * the list fills; the grid takes the rest. When that cuts the grid's cells, the list needs only a cut cell's room.
+ * Beside a list (run info's party beside its summary), every group is as wide as its longest option, so they sit
+ * side by side only when all of them fit whole.
  */
+function bandWidths(frame: Frame, band: PlacedGroup[], width: number): number[] | undefined {
+  const gap = 2;
+  const longestOf = ({ group, start }: PlacedGroup) =>
+    Math.max(...frame.options.slice(start, start + group.count).map(displayWidth), 1);
+  const [head, ...sides] = band;
+  const withHead = (sideWidths: number[]) => [
+    width - sideWidths.reduce((total, w) => total + w + gap, 0),
+    ...sideWidths,
+  ];
+  if (head.group.columns === 1) {
+    const widths = withHead(sides.map(part => part.group.columns * (longestOf(part) + 2)));
+    return widths[0] >= longestOf(head) + 3 ? widths : undefined;
+  }
+  /** The side widths when the grid's cells hold `cellText` columns of text */
+  const sideWidths = (cellText: number) =>
+    sides.map(part => {
+      // Each cell: the mark, the longest option, and a space before the next cell
+      const longest = part.group.columns === 1 ? Math.max(longestOf(part), cellText + 2) : longestOf(part);
+      return Math.min(Math.floor(width * 0.4), part.group.columns * (longest + 2));
+    });
+  const widths = withHead(sideWidths(longestOf(head)));
+  const { cellWidth } = gridLayout(frame, head, widths[0]);
+  return cellWidth - 1 < longestOf(head) ? withHead(sideWidths(cellWidth - 1)) : widths;
+}
+
+/** A band of groups side by side, each `widths` wide */
 function sideBySide(
   frame: Frame,
-  band: { group: OptionGroup; start: number }[],
-  width: number,
+  band: PlacedGroup[],
+  widths: number[],
   cursorCell: (text: string) => string,
 ): string[] {
   const gap = 2;
-  const longestOf = ({ group, start }: { group: OptionGroup; start: number }) =>
-    Math.max(...frame.options.slice(start, start + group.count).map(displayWidth), 1);
-  const gridCell = band[0].group.columns > 1 ? longestOf(band[0]) + 2 : 0;
-  const sideWidths = band.slice(1).map(part => {
-    const longest = Math.max(longestOf(part), part.group.columns === 1 ? gridCell : 0);
-    // Each cell: the mark, the longest option, and a space before the next cell
-    return Math.min(Math.floor(width * 0.4), part.group.columns * (longest + 2));
-  });
-  const widths = [width - sideWidths.reduce((total, w) => total + w + gap, 0), ...sideWidths];
   // A scrolled grid starts with a `…` line; push the others down by it so first rows stay level
   const leads = band.map(({ group }) => ((group.shownRows?.first ?? 0) > 0 ? 1 : 0));
   // A cut cell's full text goes under the whole band, where it has the full width
   const fullTexts: string[] = [];
-  const blocks = band.map(({ group, start }, i) => [
+  const blocks = band.map((placed, i) => [
     ...new Array(Math.max(...leads) - leads[i]).fill(""),
-    ...gridRows(frame, group, start, widths[i], cursorCell, fullTexts),
+    ...gridRows(frame, placed, widths[i], cursorCell, fullTexts),
   ]);
   const height = Math.max(...blocks.map(block => block.length));
   // The first group takes only the room it was drawn in, so the ones beside it stay close on a wide screen

@@ -12,6 +12,7 @@ import type { RunHistoryUiHandler } from "#ui/run-history-ui-handler";
 import { RunDisplayMode } from "#ui/run-info-ui-handler";
 import type { ScreenText } from "#ui/ui-handler";
 import { getBiomeName } from "#utils/common";
+import i18next from "i18next";
 import Phaser from "phaser";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOOKS, renderLook, stripAnsi } from "../../../scripts/terminal/looks";
@@ -221,13 +222,51 @@ describe("UI - records screen text", () => {
     expect(info?.message).toBe("Run Info");
     expect(info?.options?.[0]).toMatch(/Wave 3/);
     expect(info?.options?.some(option => option.startsWith("Pikachu"))).toBe(true);
-    // The left column, then one band per party member's box
-    expect(info?.groups).toHaveLength(2);
-    expect(info?.groups?.every(group => group.columns === 1 && !group.beside)).toBe(true);
+    // The left column, then the party beside it, as the game draws them
+    expect(info?.groups).toEqual([
+      { count: info?.groups?.[0].count, columns: 1 },
+      { count: info?.groups?.[1].count, columns: 1, beside: true },
+    ]);
     expect(info?.options?.[info.groups?.[0].count ?? -1]).toMatch(/^Pikachu/);
     for (const text of drawn(info)) {
       expect(text).toContain("Pikachu");
       expect(text).not.toMatch(/[▶❯]/);
+    }
+
+    game.scene.ui.processInput(Button.LEFT);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.RUN_HISTORY));
+    game.scene.ui.processInput(Button.CANCEL);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.COMMAND));
+  });
+
+  it("sets each line of a member's box apart alike, with one colon after a label the language keeps whole", async () => {
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    const timestamp = Date.UTC(2026, 11, 5, 4, 14, 48);
+    await game.scene.gameData.saveRunHistory({ ...game.scene.gameData.getSessionSaveData(), timestamp }, false);
+    const language = i18next.resolvedLanguage;
+    // Korean keeps the ability label whole ("특성:"), where English cuts it to its first letter
+    i18next.resolvedLanguage = "ko";
+    try {
+      await game.scene.ui.setOverlayMode(UiMode.RUN_HISTORY);
+      const history = game.scene.ui.getHandler() as RunHistoryUiHandler;
+      await vi.waitFor(() => expect(history["runs"]).toHaveLength(1));
+      // The run's date as the game's language writes dates
+      expect(game.scene.ui.getScreenText()?.options?.[0]).toContain(new Date(timestamp).toLocaleString("ko"));
+
+      game.scene.ui.processInput(Button.ACTION);
+      await vi.waitFor(() => expect(game.scene.ui.getScreenText()?.groups).toBeDefined());
+      const info = game.scene.ui.getScreenText();
+      const [name, stats] = info?.options?.slice(info.groups?.[0].count) ?? [];
+      expect(name).toMatch(/^Pikachu · Lv\.? ?5 - \S+ · Ability: Ball Fetch$/);
+      // All six stats, the two columns the game draws them in one after the other
+      expect(stats?.split(" · ")).toEqual([
+        expect.stringMatching(/^HP: \d+$/),
+        ...["Atk", "Def", "SpAtk", "SpDef", "Spd"].map(stat =>
+          expect.stringMatching(new RegExp(`^${stat}: \\d+[↑↓]?$`)),
+        ),
+      ]);
+    } finally {
+      i18next.resolvedLanguage = language ?? "en";
     }
 
     game.scene.ui.processInput(Button.LEFT);
