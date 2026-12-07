@@ -45,5 +45,10 @@ if (!existsSync(bundle) || statSync(bundle).mtimeMs < newestChange()) {
   }
 }
 
+// `--build-only` stops here, for the release package (`package.mjs`)
+if (process.argv.includes("--build-only")) {
+  process.exit(0);
+}
+
 const game = spawnSync(process.execPath, [bundle], { stdio: "inherit" });
 process.exit(game.status ?? 1);
