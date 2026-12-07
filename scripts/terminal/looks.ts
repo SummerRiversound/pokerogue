@@ -340,25 +340,51 @@ function visibleOptions(frame: Frame, rows = 15): (number | "gap")[] {
 }
 
 /**
- * The bottom line in `width` columns. When the keys and their words do not all fit, the words go first, from the
- * last key back (quit and look before select), so every key stays on screen.
+ * The bottom lines in `width` columns: the keys with what they do, going on to another line where they do not all fit
+ * on one, so no key is ever parted from its word.
  */
-const footerLine = (footer: Footer, width: number) => {
+const footerLines = (footer: Footer, width: number): string[] => {
   if (footer.kind === "notice") {
-    return style("33", footer.text);
+    return [style("33", footer.text)];
   }
-  const lead = footer.kind === "search" ? `${accent(`${footer.label}:`)} ${footer.query}█  ` : "";
-  const line = (worded: number) =>
-    lead + footer.keys.map(([key, does], i) => (i < worded ? `${keyCap(key)} ${does}` : keyCap(key))).join("  ");
-  let worded = footer.keys.length;
-  while (worded > 0 && displayWidth(line(worded)) > width) {
-    worded--;
+  const lines = [footer.kind === "search" ? `${accent(`${footer.label}:`)} ${footer.query}█` : ""];
+  for (const [key, does] of footer.keys) {
+    const item = `${keyCap(key)} ${does}`;
+    const last = lines.at(-1) ?? "";
+    const joined = last ? `${last}  ${item}` : item;
+    if (last && displayWidth(joined) > width) {
+      lines.push(item);
+    } else {
+      lines[lines.length - 1] = joined;
+    }
   }
-  return line(worded);
+  return lines;
 };
 
-/** Break plain text into lines of at most `width` columns, at spaces where it can and mid-word where it must */
+/** What parts the items of a line (a starter's counts, a Pokémon's moves) */
+const SEPARATOR = " · ";
+
+/**
+ * Break plain text into lines of at most `width` columns. A line of items breaks between them, dropping the separator
+ * there so no line ends on one; an item, or text with no items, breaks at spaces where it can and mid-word where it
+ * must.
+ */
 function wrapPlain(text: string, width: number): string[] {
+  const lines: string[] = [];
+  for (const item of text.split(SEPARATOR)) {
+    const last = lines.at(-1);
+    const joined = `${last}${SEPARATOR}${item}`;
+    if (last !== undefined && displayWidth(joined) <= width) {
+      lines[lines.length - 1] = joined;
+    } else {
+      lines.push(...wrapWords(item, width));
+    }
+  }
+  return lines;
+}
+
+/** Break plain text into lines of at most `width` columns, at spaces where it can and mid-word where it must */
+function wrapWords(text: string, width: number): string[] {
   const lines: string[] = [];
   let line = "";
   for (const word of text.split(" ")) {
@@ -797,8 +823,9 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
       ? [...(options.length > 0 ? [border("┄".repeat(inner - 2))] : []), ...detailLines(frame, inner - 2).map(dimmed)]
       : [];
   const below = [...(options.length > 0 ? ["", ...options] : []), ...details];
-  // The message box is titled with the name plate, where the game puts its name box
-  const messageTitle = frame.nameplate ? plate(frame.nameplate) : labels.message;
+  // The message box is titled with the name plate, where the game puts its name box: in the plate's colours, spaced
+  // by the border as every title is
+  const messageTitle = frame.nameplate ? style("1;30;47", frame.nameplate) : labels.message;
   // The divider between options and details meets the borders: a rule under the lines above the options starts it
   const split = beside && { at: beside.optionsWidth + 2, title: "" };
   /** The section's rows: its lines on top, then the options with their details beside or under them */
@@ -861,7 +888,7 @@ function panels(frame: Frame, labels: LookLabels, width: number): string {
   if (sections.length > 0) {
     lines.push(ruleOver("└", "┘", undefined, sections.at(-1)?.[2]));
   }
-  lines.push(fitStyled(footerLine(frame.footer, width), width));
+  lines.push(...footerLines(frame.footer, width).map(line => fitStyled(line, width)));
   return lines.join("\n");
 }
 
@@ -900,7 +927,7 @@ function minimal(frame: Frame, labels: LookLabels, width: number): string {
     ...(frame.details.length > 0 && !besideRows ? [""] : []),
     ...(besideRows ? [] : detailLines(frame, width - 6)).map(line => dimmed(`  ${border("│")} ${line}`)),
     "",
-    footerLine(frame.footer, width),
+    ...footerLines(frame.footer, width),
   );
   return lines.map(line => fitStyled(line, width).trimEnd()).join("\n");
 }
@@ -1026,7 +1053,7 @@ function classic(frame: Frame, labels: LookLabels, width: number): string {
       lines.push(...box(detailLines(frame, inner - 2).map(dimmed)));
     }
   }
-  lines.push(footerLine(frame.footer, width));
+  lines.push(...footerLines(frame.footer, width));
   return lines.map(line => fitStyled(line, width).trimEnd()).join("\n");
 }
 

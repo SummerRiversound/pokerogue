@@ -139,7 +139,7 @@ describe("Terminal client - screen looks", () => {
       expect(last.join("\n").match(/[▶❯]/g)).toHaveLength(1);
     });
 
-    it(`${look} keeps every key in the help at 80 columns, dropping words before keys`, () => {
+    it(`${look} keeps every key in the help at 80 columns with its word, wrapping whole keys`, () => {
       const keys: [string, string][] = [
         ["↑↓←→", "이동"],
         ["Space", "선택"],
@@ -150,14 +150,19 @@ describe("Terminal client - screen looks", () => {
         ["Q", "끝내기"],
       ];
       const lines = stripAnsi(renderLook(look, { ...frame, footer: { kind: "keys", keys } }, labels, 80)).split("\n");
-      const help = lines.at(-1) ?? "";
-      expect(displayWidth(help)).toBeLessThanOrEqual(80);
-      expect(help).not.toContain("…");
-      for (const [key] of keys) {
-        expect(help).toContain(` ${key} `);
+      // Too wide for one line, the help goes on to a second, a key never parted from its word
+      const help = lines.slice(-2);
+      for (const line of help) {
+        expect(displayWidth(line)).toBeLessThanOrEqual(80);
+        expect(line).not.toContain("…");
       }
-      // The keys that say what they do on this screen keep their words
-      expect(help).toContain("선택");
+      for (const [key, does] of keys) {
+        expect(
+          help.some(line => line.includes(` ${key}  ${does}`)),
+          key,
+        ).toBe(true);
+      }
+      expect(help[1]).toMatch(/^ Q {2}끝내기 *$/);
     });
 
     it(`${look} draws the longest names whole in a nine-column grid 150 columns wide, a blank after each`, () => {
@@ -301,6 +306,19 @@ describe("Terminal client - screen looks", () => {
     const line = drawn.split("\n").find(row => row.includes(text)) ?? "";
     return line.slice(0, line.indexOf(text)).match(COLOUR)?.at(-1);
   };
+
+  it.each(LOOKS)("%s wraps a detail line of items at its separators, never ending a line on one", look => {
+    const counts = { ...frame, details: ["사탕 수 ×0 · 잡은 포켓몬 0 · 부화시킨 알 0"] };
+    const lines = stripAnsi(renderLook(look, counts, labels, 40)).split("\n");
+    expect(lines.find(line => line.includes("사탕 수"))).toMatch(/사탕 수 ×0 · 잡은 포켓몬 0[ │║]*$/);
+    expect(lines.find(line => line.includes("부화시킨"))).toMatch(/[ │║]부화시킨 알 0[ │║]*$/);
+  });
+
+  it("panels spaces a name plate in the message box's title as it spaces every other title", () => {
+    const speaking = { ...frame, waiting: true, prompt: "포켓로그에 오신 것을 환영합니다!", nameplate: "튜토리얼" };
+    const text = stripAnsi(renderLook("panels", speaking, labels, 80));
+    expect(text).toMatch(/[├┌]─ 튜토리얼 ─/);
+  });
 
   for (const look of LOOKS) {
     it(`${look} shows the name plate with the message`, () => {
