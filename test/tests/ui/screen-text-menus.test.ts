@@ -256,6 +256,21 @@ describe("UI - menu screen text", () => {
     await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.COMMAND));
   });
 
+  it("stops describing the save slots once a slot is picked, while the game fades them out", async () => {
+    await game.classicMode.startBattle(SpeciesId.PIKACHU);
+    localStorage.removeItem(getSessionDataLocalStorageKey(0));
+    await game.scene.ui.setOverlayMode(UiMode.SAVE_SLOT, SaveSlotUiMode.SAVE, () => {});
+    const handler = game.scene.ui.getHandler() as SaveSlotSelectUiHandler;
+    await vi.waitFor(() => expect(handler["sessionSlots"].every(slot => slot.hasData !== undefined)).toBe(true));
+    expect(game.scene.ui.getScreenText()?.options).toHaveLength(5);
+
+    // The empty first slot saves at once; the list is left before the fade ends and the next screen opens
+    game.scene.ui.processInput(Button.ACTION);
+    expect(game.scene.ui.mode).toBe(UiMode.SAVE_SLOT);
+    expect(game.scene.ui.getScreenText()?.options ?? []).toEqual([]);
+    await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.MESSAGE));
+  });
+
   it("heads the Map's biome choice with the Map's own words and says it cannot be left", async () => {
     game.override.startingBiome(BiomeId.PLAINS).startingModifier([{ name: "MAP" }]);
     await game.classicMode.startBattle(SpeciesId.PIKACHU);
