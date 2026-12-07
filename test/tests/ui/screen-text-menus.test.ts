@@ -268,6 +268,7 @@ describe("UI - menu screen text", () => {
     game.scene.ui.processInput(Button.ACTION);
     expect(game.scene.ui.mode).toBe(UiMode.SAVE_SLOT);
     expect(game.scene.ui.getScreenText()?.options ?? []).toEqual([]);
+    expect(game.scene.ui.getScreenText()?.blocksCancel).toBe(true);
     await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.MESSAGE));
   });
 
