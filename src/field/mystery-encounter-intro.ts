@@ -96,21 +96,24 @@ const firstText = (keys: string[]): string | undefined => {
   return key && i18next.t(key);
 };
 
-/** Each item type's icon, to the first item type drawn with it (a type made per use, as a Tera Shard, has none) */
-let itemTypesByIcon: Map<string, ModifierType> | undefined;
+/**
+ * Each item type's icon, to the item type drawn with it; `null` for an icon several item types share, which names
+ * none of them (a type made per use, as a Tera Shard, has no icon here)
+ */
+let itemTypesByIcon: Map<string, ModifierType | null> | undefined;
 
-/** The item type drawn with this icon, as the reward screen names it */
+/** The one item type drawn with this icon, as the reward screen names it */
 function itemTypeOfIcon(icon: string): ModifierType | undefined {
   if (!itemTypesByIcon?.size) {
     itemTypesByIcon = new Map();
     for (const typeFunc of Object.values(modifierTypes)) {
       const type = typeFunc();
-      if (type.iconImage && !itemTypesByIcon.has(type.iconImage)) {
-        itemTypesByIcon.set(type.iconImage, type);
+      if (type.iconImage) {
+        itemTypesByIcon.set(type.iconImage, itemTypesByIcon.has(type.iconImage) ? null : type);
       }
     }
   }
-  return itemTypesByIcon.get(icon);
+  return itemTypesByIcon.get(icon) ?? undefined;
 }
 
 /**
@@ -602,10 +605,10 @@ export class MysteryEncounterIntroVisuals extends Phaser.GameObjects.Container {
     // Left to right, as they stand: one placed by its own offset where that puts it, the evenly spaced ones in order
     // around the middle
     const shown = this.spriteConfigs.filter((_, i) => sprites[i]?.visible).sort((a, b) => (a.x ?? 0) - (b.x ?? 0));
-    // An item made for the encounter alone (a Tera Shard of one type) is the item its text names
-    const names = shown.map(
-      config => nameOfSprite(config) ?? (config.isItem ? this.encounter.dialogueTokens.itemName : undefined),
-    );
+    // An item the encounter's text names (its prize, a Tera Shard of one type made for it) is named as the text names
+    // it; an icon alone can stand for several items
+    const itemName = this.encounter.dialogueTokens.itemName;
+    const names = shown.map(config => (config.isItem && itemName) || nameOfSprite(config));
     const someoneUnnamed = shown.some((config, i) => !names[i] && !config.isItem && !config.isPokemon);
     const speakers = someoneUnnamed
       ? (this.encounter.dialogue?.intro ?? []).flatMap(({ speaker }) => (speaker ? [getEncounterText(speaker)] : []))
