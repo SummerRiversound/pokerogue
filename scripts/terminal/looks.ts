@@ -479,9 +479,10 @@ function optionsBesideDetails(
     1,
   );
   const fits = needed <= width * 0.6 && width - needed - 3 >= 40;
-  // Narrowed grids leave the details less room, down to 28 columns, as the other choice puts them under the grid
+  // Narrowed grids leave the details a little less room, less still (down to 28 columns) when their cells would
+  // not be readable, as the other choice puts the details under the grid
   const narrowest = width - 3 - 28;
-  let narrowed = width - 3 - 40;
+  let narrowed = width - 3 - 36;
   while (!fits && narrowed <= narrowest && !gridsReadableAt(frame, narrowed)) {
     narrowed++;
   }
@@ -592,8 +593,6 @@ function gridRows(
   const { group, start } = placed;
   const { cellWidth, firstColumn, shownColumns } = gridLayout(frame, placed, width);
   const paged = shownColumns < group.columns;
-  // Each cell keeps a blank after its text, as a cut text fills its cell
-  const room = cellWidth - 2;
   const allRows = Math.ceil(group.count / group.columns);
   const { first, count } = group.shownRows ?? { first: 0, count: allRows };
   const lines: string[] = first > 0 ? [dim("  …")] : [];
@@ -604,6 +603,10 @@ function gridRows(
     for (let col = firstColumn; col < firstColumn + shownColumns && rowStart + col < group.count; col++) {
       const index = start + rowStart + col;
       const text = frame.options[index];
+      // A cell keeps a blank after its text where another cell's mark may follow (and before a page's »), so a
+      // whole text never runs into it; the row's last text may fill its cell
+      const nextHasText = col + 1 < group.columns && rowStart + col + 1 < group.count && !!frame.options[index + 1];
+      const room = paged || nextHasText ? cellWidth - 2 : cellWidth - 1;
       const shown = fitPlain(cutCell(text, room), cellWidth - 1);
       if (!text) {
         // A gap: blank, and nothing to click

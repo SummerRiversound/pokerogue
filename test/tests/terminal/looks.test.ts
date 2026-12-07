@@ -558,6 +558,21 @@ describe("Terminal client - screen looks", () => {
       );
     });
 
+    it(`${look} keeps a long option of an encounter's grid whole beside the details at 120 columns`, () => {
+      const choices: Frame = {
+        ...frame,
+        options: ["", "", "파티 확인", "포켓몬과 싸운다", "아이템을 훔친다 (비활성)", "", "떠난다", "", ""],
+        groups: [{ count: 9, columns: 3 }],
+        cursor: 3,
+        details: [
+          "도망치거나 맞서 싸우거나",
+          "강한 포켓몬이 아이템을 지키고 있는 것 같습니다. 그냥 싸워볼 수도 있지만, 조금 강해보이네요.",
+        ],
+      };
+      const lines = stripAnsi(renderLook(look, choices, labels, 120)).split("\n");
+      expect(lines.find(line => line.includes("포켓몬과 싸운다"))).toMatch(/아이템을 훔친다 \(비활성\).*[│║]/);
+    });
+
     it(`${look} puts one line of details under a taller column of options, not alone in a box beside them`, () => {
       const { cursor: _, ...noCursor } = frame;
       const items: Frame = {
