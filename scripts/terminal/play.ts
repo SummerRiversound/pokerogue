@@ -462,14 +462,16 @@ const buildFrame = (): Frame => {
   // The message box's text is drawn in the message box, typed as far as the game has typed it, and joins the log
   // once a newer message replaces it
   const moveToPrompt = message !== undefined && message === log.at(-1);
+  // A page covering the whole screen (the party, a summary, the hatch summary) hides the battle under it
+  const covered = ui.fullScreen;
   return {
-    status: battle ? describeStatus(scene) : [],
-    field: describeField(scene),
-    picture: describePicture(scene),
-    ...(battle
+    status: battle && !covered ? describeStatus(scene) : [],
+    field: covered ? [] : describeField(scene),
+    picture: covered ? [] : describePicture(scene),
+    ...(battle && !covered
       ? { effects: describeEffects(scene), sideItems: describeSideItems(scene), statusWidth: widestStatus() }
       : {}),
-    log: moveToPrompt ? log.slice(-7, -1) : log.slice(-6),
+    log: covered ? [] : moveToPrompt ? log.slice(-7, -1) : log.slice(-6),
     ...(message ? { prompt: screen?.typed ?? message } : {}),
     options: screen?.options ?? [],
     ...(screen?.cursor === undefined ? {} : { cursor: screen.cursor }),

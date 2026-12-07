@@ -493,7 +493,10 @@ describe("UI - party screen text", () => {
     it("takes no title from the battle message box the page covers, nor does a menu opened over it", async () => {
       game.override.battleStyle("single");
       await game.classicMode.startBattle(...SPECIES);
+      expect(game.scene.ui.fullScreen).toBe(false);
       const handler = await openSummary();
+      // The page covers the whole screen, the field under it out of view
+      expect(game.scene.ui.fullScreen).toBe(true);
       // The battle message box under the page was left asking a question
       game.scene.ui.getMessageHandler().showText("Will you switch Pokémon?", { delay: 0 });
       expect(game.scene.ui.getMessageHandler().getScreenText()?.message).toBe("Will you switch Pokémon?");
@@ -503,6 +506,7 @@ describe("UI - party screen text", () => {
       game.scene.ui.processInput(Button.ACTION); // the move's menu
       await vi.waitFor(() => expect(game.scene.ui.mode).toBe(UiMode.OPTION_SELECT));
       expect(game.scene.ui.getScreenText()?.message).toBeUndefined();
+      expect(game.scene.ui.fullScreen).toBe(true);
 
       game.scene.ui.processInput(Button.CANCEL);
       await settle(handler);
