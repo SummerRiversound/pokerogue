@@ -192,6 +192,7 @@ describe("Terminal client - the battle field", () => {
       item: "a Tera Shard, whose icon is made for its type",
       reward: { name: "TERA_SHARD" as const, type: PokemonType.WATER },
     },
+    { item: "Relic Gold, whose icon the Gimmighoul tracker shares", reward: { name: "RELIC_GOLD" as const } },
   ])("names the item a mystery encounter's picture shows when it is $item", async ({ reward }) => {
     game.override.startingWave(12).mysteryEncounterChance(100).itemRewards([reward]);
     await game.runToMysteryEncounter(MysteryEncounterType.FIGHT_OR_FLIGHT, [SpeciesId.BULBASAUR]);
