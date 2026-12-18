@@ -59,7 +59,7 @@ import { TargetSelectUiHandler } from "#ui/target-select-ui-handler";
 import { TestDialogueUiHandler } from "#ui/test-dialogue-ui-handler";
 import { addTextObject } from "#ui/text";
 import { TitleUiHandler } from "#ui/title-ui-handler";
-import type { UiHandler } from "#ui/ui-handler";
+import type { ScreenText, UiHandler } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { UnavailableModalUiHandler } from "#ui/unavailable-modal-ui-handler";
 import { executeIf } from "#utils/common";
@@ -79,6 +79,16 @@ const transitionModes = [
   UiMode.POKEDEX_PAGE,
   UiMode.CHALLENGE_SELECT,
   UiMode.RUN_HISTORY,
+];
+
+/**
+ * The pages that cover the whole screen, the battle message box under them out of view (the egg hatch summary too,
+ * which opens without a transition); the scenes that type their lines in that box (evolution, egg hatching) are not
+ * among them
+ */
+const fullScreenModes: UiMode[] = [
+  ...transitionModes.filter(mode => mode !== UiMode.EVOLUTION_SCENE && mode !== UiMode.EGG_HATCH_SCENE),
+  UiMode.EGG_HATCH_SUMMARY,
 ];
 
 const noTransitionModes = [
@@ -116,6 +126,8 @@ const noTransitionModes = [
 export class UI extends Phaser.GameObjects.Container {
   private _mode: UiMode = UiMode.MESSAGE;
   private _modeChain: UiMode[] = [];
+  /** The mode whose screen is still shown under the current one, which was set without clearing it */
+  private shownUnder: UiMode | undefined;
 
   private overlay: Phaser.GameObjects.Rectangle;
   private tooltipContainer: Phaser.GameObjects.Container;
@@ -192,6 +204,14 @@ export class UI extends Phaser.GameObjects.Container {
     return this._mode;
   }
 
+  /**
+   * Whether a page covering the whole screen is shown (the party, a summary, the hatch summary), or a menu opened over
+   * one: the field, the battle message box and the wave and money under it are out of view
+   */
+  public get fullScreen(): boolean {
+    return [this._mode, this.shownUnder].some(mode => mode !== undefined && fullScreenModes.includes(mode));
+  }
+
   public get modeChain(): UiMode[] {
     return this._modeChain;
   }
@@ -257,6 +277,51 @@ export class UI extends Phaser.GameObjects.Container {
       return handler;
     }
     return this.getMessageHandler();
+  }
+
+  /**
+   * Describe the current screen as plain text, including the message box shown alongside it.
+   * @returns The screen's text, or `undefined` if the current screen does not describe itself yet
+   */
+  public getScreenText(): ScreenText | undefined {
+    const handler = this.getHandler();
+    if (!handler.active) {
+      return;
+    }
+    const screenText = handler.getScreenText();
+    if (!screenText) {
+      return;
+    }
+    const messageHandler = this.getCurrentMessageHandler();
+    // A full-screen page (the summary), or a menu opened over one, hides the battle message box and whatever question
+    // it was left showing
+    const described =
+      messageHandler === handler || (this.fullScreen && messageHandler === this.getMessageHandler())
+        ? screenText
+        : { ...messageHandler.getScreenText(), ...screenText };
+    return { ...described, ...this.getShownUnder(described) };
+  }
+
+  /**
+   * A small menu (an option list, a yes/no) opened over a screen without clearing it leaves that screen in view, so
+   * what it shows besides its options (the starter screen's panel, say) stays in the details, before the menu's own,
+   * and the question that screen asks in its own message box (the starter screen's "Begin with these Pokémon?") is
+   * the menu's message.
+   */
+  private getShownUnder(own: ScreenText): Pick<ScreenText, "details" | "message" | "typed" | "nameplate"> {
+    const under = this.shownUnder === undefined ? undefined : this.handlers[this.shownUnder];
+    if (!under?.active || ![UiMode.OPTION_SELECT, UiMode.CONFIRM].includes(this._mode)) {
+      return {};
+    }
+    const underText = under.getScreenText();
+    const details = [...(underText?.details ?? []), ...(own.details ?? [])];
+    const { message, typed, nameplate } = own.message || !underText?.message ? {} : underText;
+    return {
+      ...(details.length > 0 ? { details } : {}),
+      ...(message ? { message } : {}),
+      ...(typed === undefined ? {} : { typed }),
+      ...(nameplate ? { nameplate } : {}),
+    };
   }
 
   public processInfoButton(pressed: boolean) {
@@ -542,6 +607,8 @@ export class UI extends Phaser.GameObjects.Container {
           if (clear) {
             this.getHandler().clear();
           }
+          // A screen not cleared stays in view under the new one, an overlay's (the summary's move menu) included
+          this.shownUnder = clear ? undefined : this._mode;
           if (chainMode && this._mode && !clear) {
             this._modeChain.push(this._mode);
             globalScene.updateGameInfo();
@@ -606,6 +673,7 @@ export class UI extends Phaser.GameObjects.Container {
       const doRevertMode = () => {
         this.getHandler().clear();
         this._mode = this._modeChain.pop()!; // TODO: is this bang correct?
+        this.shownUnder = undefined;
         globalScene.updateGameInfo();
         const touchControls = document.getElementById("touchControls");
         if (touchControls) {

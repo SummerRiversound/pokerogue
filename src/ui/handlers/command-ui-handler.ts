@@ -10,7 +10,8 @@ import { UiMode } from "#enums/ui-mode";
 import type { CommandPhase } from "#phases/command-phase";
 import { PartyUiHandler } from "#ui/party-ui-handler";
 import { addTextObject } from "#ui/text";
-import { UiHandler } from "#ui/ui-handler";
+import { type ScreenText, UiHandler } from "#ui/ui-handler";
+import { getPokemonTypeLocaleKey } from "#utils/i18n";
 import { canTerastallize } from "#utils/pokemon-utils";
 import i18next from "i18next";
 
@@ -23,14 +24,19 @@ export class CommandUiHandler extends UiHandler {
   protected fieldIndex = 0;
   protected cursor2 = 0;
 
-  setup() {
-    const ui = this.getUi();
-    const commands = [
+  /** @returns The labels of the four commands, indexed by {@linkcode Command} */
+  private static getCommandLabels(): string[] {
+    return [
       i18next.t("commandUiHandler:fight"),
       i18next.t("commandUiHandler:ball"),
       i18next.t("commandUiHandler:pokemon"),
       i18next.t("commandUiHandler:run"),
     ];
+  }
+
+  setup() {
+    const ui = this.getUi();
+    const commands = CommandUiHandler.getCommandLabels();
 
     this.commandsContainer = globalScene.add.container(217, -38.7);
     this.commandsContainer.setName("commands");
@@ -190,6 +196,24 @@ export class CommandUiHandler extends UiHandler {
     }
 
     return success;
+  }
+
+  override getScreenText(): ScreenText {
+    const commands = CommandUiHandler.getCommandLabels();
+    const cursor = this.getCursor();
+    if (!this.canTera()) {
+      return { options: commands, cursor, groups: [{ count: 4, columns: 2 }] };
+    }
+    const teraType = globalScene.getField()[this.fieldIndex].getTeraType();
+    const tera = i18next.t("fightUiHandler:teraHover", { type: i18next.t(getPokemonTypeLocaleKey(teraType)) });
+    // The button sits left of the box, between its rows; it is drawn level with Fight, where its Right leads,
+    // with a hole under it (Left from Pokémon also reaches it)
+    const [fight, ball, pokemon, run] = commands;
+    return {
+      options: [tera, fight, ball, "", pokemon, run],
+      cursor: cursor === Command.TERA ? 0 : cursor + (cursor < 2 ? 1 : 2),
+      groups: [{ count: 6, columns: 3 }],
+    };
   }
 
   canTera(): boolean {
